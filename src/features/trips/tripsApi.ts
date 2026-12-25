@@ -601,6 +601,15 @@ export async function leaveTrip(input: {
         retryable: false,
       });
     }
+    if (code === 'HAS_FINANCE_RECORDS') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'You cannot leave yet because you appear in a trip expense, split, or kitty entry (including deleted entries that can be restored). Settlement arrives in Phase 5.',
+        retryable: false,
+      });
+    }
     throw new AppError({
       kind: 'unknown',
       userMessage: 'Could not leave this trip right now. Please try again.',

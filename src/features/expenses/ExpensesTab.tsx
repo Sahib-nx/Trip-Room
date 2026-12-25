@@ -1,0 +1,528 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
+
+import { StatusBanner } from '@/components/StatusBanner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
+import { Text } from '@/components/ui/text';
+import type { TripMemberView } from '@/features/trips/tripsApi';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { normalizeError } from '@/lib/errors';
+import { cn } from '@/lib/utils';
+import type { KittyContributionRow } from '@/types/database';
+import {
+  expenseQueryKeys,
+  restoreExpense,
+  restoreKittyContribution,
+  type ExpenseWithSplits,
+} from './expensesApi';
+import { ExpenseFormModal, KittyFormModal } from './ExpenseModals';
+import { computeTripFinanceSummary, formatPaise } from './money';
+import { useTripExpenses, useTripKittyContributions } from './useExpenses';
+import { useExpensesRealtime } from './useExpensesRealtime';
+
+export interface ExpensesTabProps {
+  tripId: string;
+  userId: string | null;
+  members: TripMemberView[];
+  isOffline: boolean;
+  addExpenseOpen: boolean;
+  addKittyOpen: boolean;
+  onCloseAddExpense: () => void;
+  onCloseAddKitty: () => void;
+  onOpenAddExpense: () => void;
+}
+
+type FilterKey = 'all' | 'paid_by_me' | 'from_kitty' | 'kitty';
+
+type LedgerEntry =
+  | { kind: 'expense'; date: string; createdAt: string; item: ExpenseWithSplits }
+  | { kind: 'kitty'; date: string; createdAt: string; item: KittyContributionRow };
+
+type UndoTarget =
+  | { kind: 'expense'; id: string; version: number; label: string }
+  | { kind: 'kitty'; id: string; version: number; label: string };
+
+const FILTERS: readonly { value: FilterKey; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'paid_by_me', label: 'Paid by me' },
+  { value: 'from_kitty', label: 'From kitty' },
+  { value: 'kitty', label: 'Kitty deposits' },
+];
+
+export function ExpensesTab({
+  tripId,
+  userId,
+  members,
+  isOffline,
+  addExpenseOpen,
+  addKittyOpen,
+  onCloseAddExpense,
+  onCloseAddKitty,
+  onOpenAddExpense,
+}: ExpensesTabProps) {
+  const { colors } = useAppTheme();
+  const queryClient = useQueryClient();
+
+  useExpensesRealtime(tripId);
+
+  const expensesQuery = useTripExpenses(tripId);
+  const kittyQuery = useTripKittyContributions(tripId);
+
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const [editingExpense, setEditingExpense] = useState<ExpenseWithSplits | null>(null);
+  const [editingKitty, setEditingKitty] = useState<KittyContributionRow | null>(null);
+  const [undoTarget, setUndoTarget] = useState<UndoTarget | null>(null);
+  const [isUndoing, setIsUndoing] = useState(false);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
+
+  const memberName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of members) {
+      map.set(m.user_id, m.user_id === userId ? 'You' : m.display_name);
+    }
+    return (id: string | null) => (id ? map.get(id) ?? 'Member' : 'Member');
+  }, [members, userId]);
+
+  const expenses = useMemo(() => expensesQuery.data ?? [], [expensesQuery.data]);
+  const kittyRows = useMemo(() => kittyQuery.data ?? [], [kittyQuery.data]);
+
+  const summary = useMemo(
+    () => computeTripFinanceSummary(expenses, kittyRows, userId),
+    [expenses, kittyRows, userId]
+  );
+
+  const negativeHolders = useMemo(
+    () =>
+      Object.entries(summary.holderRemainingPaise).filter(([, bal]) => bal < 0),
+    [summary.holderRemainingPaise]
+  );
+
+  const ledgerEntries = useMemo<LedgerEntry[]>(() => {
+    const list: LedgerEntry[] = [];
+    if (filter !== 'kitty') {
+      for (const exp of expenses) {
+        if (filter === 'paid_by_me' && exp.paid_by !== userId) continue;
+        if (filter === 'from_kitty' && exp.payment_source !== 'kitty') continue;
+        list.push({
+          kind: 'expense',
+          date: exp.expense_date,
+          createdAt: exp.created_at,
+          item: exp,
+        });
+      }
+    }
+    if (filter === 'all' || filter === 'kitty') {
+      for (const k of kittyRows) {
+        list.push({
+          kind: 'kitty',
+          date: k.contribution_date,
+          createdAt: k.created_at,
+          item: k,
+        });
+      }
+    }
+    return list.sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return a.createdAt < b.createdAt ? 1 : -1;
+    });
+  }, [expenses, kittyRows, filter, userId]);
+
+  function refreshAll() {
+    void queryClient.invalidateQueries({ queryKey: expenseQueryKeys.expenses(tripId) });
+    void queryClient.invalidateQueries({ queryKey: expenseQueryKeys.kitty(tripId) });
+  }
+
+  function scheduleUndo(target: UndoTarget) {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoTarget(target);
+    undoTimerRef.current = setTimeout(() => setUndoTarget(null), 5000);
+  }
+
+  async function handleUndo() {
+    if (!undoTarget || isUndoing) return;
+    const target = undoTarget;
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoTarget(null);
+    setBannerError(null);
+    setIsUndoing(true);
+    try {
+      const outcome =
+        target.kind === 'expense'
+          ? await restoreExpense({
+              expenseId: target.id,
+              expectedVersion: target.version,
+              isOffline,
+            })
+          : await restoreKittyContribution({
+              contributionId: target.id,
+              expectedVersion: target.version,
+              isOffline,
+            });
+      if (!outcome.ok) {
+        setBannerError(outcome.message);
+      }
+      refreshAll();
+    } catch (err) {
+      setBannerError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setIsUndoing(false);
+    }
+  }
+
+  function renderEntry({ item: entry }: { item: LedgerEntry }) {
+    if (entry.kind === 'expense') {
+      const exp = entry.item;
+      const mySplit = exp.splits.find((s) => s.user_id === userId)?.amount_paise ?? 0;
+      const payerText =
+        exp.payment_source === 'kitty'
+          ? `Kitty (${memberName(exp.kitty_holder_id)})`
+          : memberName(exp.paid_by);
+
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${exp.title}, ${formatPaise(exp.amount_paise)}, paid by ${payerText}`}
+          onPress={() => setEditingExpense(exp)}
+          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+          style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+          className="border-b border-border bg-card px-4 py-3.5"
+        >
+          <View className="flex-row items-start justify-between gap-3">
+            <View className="flex-1 gap-0.5">
+              <Text variant="heading" numberOfLines={1}>
+                {exp.title}
+              </Text>
+              <Text variant="muted">
+                Paid by {payerText} · {exp.expense_date}
+              </Text>
+              {mySplit > 0 ? (
+                <Text variant="muted">Your share: {formatPaise(mySplit)}</Text>
+              ) : null}
+            </View>
+            <View className="items-end gap-0.5">
+              <Text
+                variant="heading"
+                style={{ fontVariant: ['tabular-nums'] }}
+                className={exp.payment_source === 'kitty' ? 'text-owed' : 'text-foreground'}
+              >
+                {formatPaise(exp.amount_paise)}
+              </Text>
+              <Text variant="mono" className="text-muted-foreground">
+                {exp.split_mode.toUpperCase()}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
+      );
+    }
+
+    const k = entry.item;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Kitty deposit ${formatPaise(k.amount_paise)} from ${memberName(k.contributor_id)} held by ${memberName(k.holder_id)}`}
+        onPress={() => setEditingKitty(k)}
+        android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+        style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+        className="border-b border-border bg-card px-4 py-3.5"
+      >
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="flex-1 gap-0.5">
+            <Text variant="label" className="text-primary">
+              Kitty deposit
+            </Text>
+            <Text variant="muted">
+              {memberName(k.contributor_id)} → held by {memberName(k.holder_id)} · {k.contribution_date}
+            </Text>
+            {k.note ? <Text variant="muted">{k.note}</Text> : null}
+          </View>
+          <Text
+            variant="heading"
+            style={{ fontVariant: ['tabular-nums'] }}
+            className="text-primary"
+          >
+            +{formatPaise(k.amount_paise)}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  }
+
+  return (
+    <View className="flex-1">
+      <FlatList
+        data={ledgerEntries}
+        keyExtractor={(entry) => `${entry.kind}:${entry.item.id}`}
+        renderItem={renderEntry}
+        className="flex-1 bg-background"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: 112,
+          flexGrow: 1,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={expensesQuery.isRefetching || kittyQuery.isRefetching}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            onRefresh={() => {
+              void Promise.all([expensesQuery.refetch(), kittyQuery.refetch()]);
+            }}
+          />
+        }
+        ListHeaderComponent={
+          <View className="mb-3 gap-3">
+            {/* Live summary card (Field Ledger tabular numerals) */}
+            <Card>
+              <CardContent className="gap-0">
+                <View className="flex-row justify-between gap-3">
+                  <View className="flex-1 gap-0.5">
+                    <Text variant="muted">Trip total</Text>
+                    <Text variant="money">{formatPaise(summary.tripTotalPaise)}</Text>
+                  </View>
+                  <View className="flex-1 items-end gap-0.5">
+                    <Text variant="muted">My share</Text>
+                    <Text variant="money" className="text-owed">
+                      {formatPaise(summary.mySharePaise)}
+                    </Text>
+                  </View>
+                </View>
+
+                {summary.kittyContributedPaise > 0 || summary.kittySpentPaise > 0 ? (
+                  <>
+                    <CardDivider />
+                    <View className="flex-row items-baseline justify-between">
+                      <Text variant="muted">Shared kitty remaining</Text>
+                      <Text
+                        variant="heading"
+                        style={{ fontVariant: ['tabular-nums'] }}
+                        className={
+                          summary.kittyRemainingPaise < 0 ? 'text-destructive' : 'text-primary'
+                        }
+                      >
+                        {formatPaise(summary.kittyRemainingPaise)}
+                      </Text>
+                    </View>
+                  </>
+                ) : null}
+              </CardContent>
+            </Card>
+
+            {negativeHolders.length > 0 ? (
+              <StatusBanner
+                tone="owed"
+                title="Kitty overspent"
+                message={negativeHolders
+                  .map(([id, bal]) => `${memberName(id)} is short by ${formatPaise(-bal)} (${formatPaise(bal)})`)
+                  .join('. ')}
+              />
+            ) : null}
+
+            {/* Wrapping filter chips */}
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Expense filter"
+              className="flex-row flex-wrap gap-2"
+            >
+              {FILTERS.map((f) => {
+                const selected = filter === f.value;
+                return (
+                  <Pressable
+                    key={f.value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    onPress={() => setFilter(f.value)}
+                    android_ripple={
+                      Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                    }
+                    className={cn(
+                      'min-h-12 items-center justify-center rounded-lg border px-3.5',
+                      selected ? 'border-primary bg-primary' : 'border-input bg-card'
+                    )}
+                  >
+                    <Text
+                      variant="label"
+                      className={selected ? 'text-primary-foreground' : 'text-foreground'}
+                    >
+                      {f.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {isOffline ? (
+              <StatusBanner
+                tone="owed"
+                title="You are offline"
+                message="Showing saved expenses. Reconnect to add or edit entries."
+              />
+            ) : null}
+
+            {bannerError ? (
+              <StatusBanner tone="destructive" title="Expenses error" message={bannerError} />
+            ) : null}
+
+            {(expensesQuery.isError || kittyQuery.isError) && ledgerEntries.length === 0 ? (
+              <StatusBanner
+                tone="destructive"
+                title="Could not load expenses"
+                message={
+                  normalizeError(expensesQuery.error ?? kittyQuery.error, { isOffline }).userMessage
+                }
+                actionLabel="Retry"
+                onAction={() => {
+                  void Promise.all([expensesQuery.refetch(), kittyQuery.refetch()]);
+                }}
+                actionLoading={expensesQuery.isFetching || kittyQuery.isFetching}
+              />
+            ) : null}
+          </View>
+        }
+        ListEmptyComponent={
+          expensesQuery.isLoading || kittyQuery.isLoading ? (
+            <Card>
+              <CardContent className="gap-3 py-2">
+                <View className="h-5 w-44 rounded bg-muted" />
+                <View className="h-4 w-2/3 rounded bg-muted" />
+              </CardContent>
+            </Card>
+          ) : expensesQuery.isError || kittyQuery.isError ? undefined : (
+            <Card>
+              <CardHeader>
+                <Text variant="heading">No entries yet</Text>
+                <Text variant="muted">
+                  Add your first expense or record advance cash into the shared kitty.
+                </Text>
+              </CardHeader>
+              <CardContent>
+                <Button label="+ Add first expense" onPress={onOpenAddExpense} />
+              </CardContent>
+            </Card>
+          )
+        }
+      />
+
+      {undoTarget ? (
+        <View
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          className="mx-4 mb-3 flex-row items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5"
+        >
+          <Text variant="label" numberOfLines={1} className="flex-1">
+            Deleted {undoTarget.label}
+          </Text>
+          <Button
+            label="Undo"
+            variant="outline"
+            loading={isUndoing}
+            disabled={isOffline}
+            onPress={() => void handleUndo()}
+          />
+        </View>
+      ) : null}
+
+      {addExpenseOpen ? (
+        <ExpenseFormModal
+          key="new-expense"
+          visible
+          tripId={tripId}
+          userId={userId}
+          members={members}
+          holderRemainingPaise={summary.holderRemainingPaise}
+          existingExpense={null}
+          isOffline={isOffline}
+          onClose={onCloseAddExpense}
+          onSaved={() => {
+            onCloseAddExpense();
+            refreshAll();
+          }}
+          onDeleted={() => {}}
+        />
+      ) : null}
+
+      {editingExpense ? (
+        <ExpenseFormModal
+          key={editingExpense.id}
+          visible
+          tripId={tripId}
+          userId={userId}
+          members={members}
+          holderRemainingPaise={summary.holderRemainingPaise}
+          existingExpense={editingExpense}
+          isOffline={isOffline}
+          onClose={() => setEditingExpense(null)}
+          onSaved={() => {
+            setEditingExpense(null);
+            refreshAll();
+          }}
+          onDeleted={(deleted) => {
+            setEditingExpense(null);
+            refreshAll();
+            scheduleUndo({
+              kind: 'expense',
+              id: deleted.id,
+              version: deleted.version,
+              label: deleted.title,
+            });
+          }}
+        />
+      ) : null}
+
+      {addKittyOpen ? (
+        <KittyFormModal
+          key="new-kitty"
+          visible
+          tripId={tripId}
+          userId={userId}
+          members={members}
+          existingContribution={null}
+          isOffline={isOffline}
+          onClose={onCloseAddKitty}
+          onSaved={() => {
+            onCloseAddKitty();
+            refreshAll();
+          }}
+          onDeleted={() => {}}
+        />
+      ) : null}
+
+      {editingKitty ? (
+        <KittyFormModal
+          key={editingKitty.id}
+          visible
+          tripId={tripId}
+          userId={userId}
+          members={members}
+          existingContribution={editingKitty}
+          isOffline={isOffline}
+          onClose={() => setEditingKitty(null)}
+          onSaved={() => {
+            setEditingKitty(null);
+            refreshAll();
+          }}
+          onDeleted={(deleted) => {
+            setEditingKitty(null);
+            refreshAll();
+            scheduleUndo({
+              kind: 'kitty',
+              id: deleted.id,
+              version: deleted.version,
+              label: `kitty deposit ${formatPaise(deleted.amount_paise)}`,
+            });
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}

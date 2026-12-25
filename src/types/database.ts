@@ -10,6 +10,68 @@ export type TripType = 'trip' | 'trek' | 'camp';
 export type TripMemberRole = 'admin' | 'member';
 export type TripInvitationStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
 export type ChecklistItemStatus = 'needed' | 'claimed' | 'packed';
+export type ExpensePaymentSource = 'member' | 'kitty';
+export type ExpenseSplitMode = 'equal' | 'custom';
+export type FinanceEntityType = 'expense' | 'kitty_contribution';
+export type FinanceHistoryAction = 'created' | 'updated' | 'deleted' | 'restored';
+
+export type ExpenseRow = {
+  id: string;
+  trip_id: string;
+  title: string;
+  amount_paise: number;
+  payment_source: ExpensePaymentSource;
+  paid_by: string | null;
+  kitty_holder_id: string | null;
+  expense_date: string;
+  split_mode: ExpenseSplitMode;
+  client_request_id: string | null;
+  version: number;
+  deleted_at: string | null;
+  deleted_by: string | null;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ExpenseSplitRow = {
+  expense_id: string;
+  trip_id: string;
+  user_id: string;
+  amount_paise: number;
+};
+
+export type KittyContributionRow = {
+  id: string;
+  trip_id: string;
+  contributor_id: string;
+  holder_id: string;
+  amount_paise: number;
+  contribution_date: string;
+  note: string | null;
+  client_request_id: string | null;
+  version: number;
+  deleted_at: string | null;
+  deleted_by: string | null;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FinanceHistoryRow = {
+  id: number;
+  trip_id: string;
+  entity_type: FinanceEntityType;
+  entity_id: string;
+  action: FinanceHistoryAction;
+  actor_id: string;
+  actor_name: string;
+  old_value: Json | null;
+  new_value: Json | null;
+  created_at: string;
+};
 export type ChecklistEventAction =
   | 'created'
   | 'updated'
@@ -246,6 +308,30 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      expenses: {
+        Row: ExpenseRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      expense_splits: {
+        Row: ExpenseSplitRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      kitty_contributions: {
+        Row: KittyContributionRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      finance_history: {
+        Row: FinanceHistoryRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -294,6 +380,76 @@ export type Database = {
       };
       claim_checklist_item: {
         Args: { p_item_id: string };
+        Returns: Json;
+      };
+      create_expense: {
+        Args: {
+          p_trip_id: string;
+          p_title: string;
+          p_amount_paise: number;
+          p_payment_source: string;
+          p_paid_by: string | null;
+          p_kitty_holder_id: string | null;
+          p_expense_date: string;
+          p_split_mode: string;
+          p_splits: Json;
+          p_client_request_id?: string | null;
+        };
+        Returns: Json;
+      };
+      update_expense: {
+        Args: {
+          p_expense_id: string;
+          p_expected_version: number;
+          p_title: string;
+          p_amount_paise: number;
+          p_payment_source: string;
+          p_paid_by: string | null;
+          p_kitty_holder_id: string | null;
+          p_expense_date: string;
+          p_split_mode: string;
+          p_splits: Json;
+        };
+        Returns: Json;
+      };
+      delete_expense: {
+        Args: { p_expense_id: string; p_expected_version: number };
+        Returns: Json;
+      };
+      restore_expense: {
+        Args: { p_expense_id: string; p_expected_version: number };
+        Returns: Json;
+      };
+      create_kitty_contribution: {
+        Args: {
+          p_trip_id: string;
+          p_contributor_id: string;
+          p_holder_id: string;
+          p_amount_paise: number;
+          p_contribution_date: string;
+          p_note?: string | null;
+          p_client_request_id?: string | null;
+        };
+        Returns: Json;
+      };
+      update_kitty_contribution: {
+        Args: {
+          p_contribution_id: string;
+          p_expected_version: number;
+          p_contributor_id: string;
+          p_holder_id: string;
+          p_amount_paise: number;
+          p_contribution_date: string;
+          p_note?: string | null;
+        };
+        Returns: Json;
+      };
+      delete_kitty_contribution: {
+        Args: { p_contribution_id: string; p_expected_version: number };
+        Returns: Json;
+      };
+      restore_kitty_contribution: {
+        Args: { p_contribution_id: string; p_expected_version: number };
         Returns: Json;
       };
     };

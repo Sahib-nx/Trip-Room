@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, describe, it } from 'node:test';
+import { createRequire } from 'node:module';
+import ts from 'typescript';
+
+const tempDir = mkdtempSync(join(tmpdir(), 'triproom-phase4-tests-'));
+const require = createRequire(import.meta.url);
+
+after(() => {
+  rmSync(tempDir, { recursive: true, force: true });
+});
+
+function loadTsModule(relativePath) {
+  const fullPath = resolve(process.cwd(), relativePath);
+  const source = readFileSync(fullPath, 'utf8');
+  const transpiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+      strict: true,
+    },
+    fileName: fullPath,
+  });
+  const baseName = relativePath.replace(/[\\/]/g, '_').replace(/\.ts$/, '.cjs');
+  const outPath = join(tempDir, baseName);
+  writeFileSync(outPath, transpiled.outputText, 'utf8');
+  return require(outPath);
+}
+
+const money = loadTsModule('src/features/expenses/money.ts');
+
+describe('Phase 4 integer paise parsing & formatting', () => {
+  it('parses valid rupee strings into exact integer paise without floats', () => {
+    assert.equal(money.parseRupeesToPaise('100'), 10000);
+    assert.equal(money.parseRupeesToPaise('10.5'), 1050);
+    assert.equal(money.parseRupeesToPaise('10.05'), 1005);
+    assert.equal(money.parseRupeesToPaise('19.99'), 1999);
+    assert.equal(money.parseRupeesToPaise('₹1,250.75'), 125075);
+    assert.equal(money.parseRupeesToPaise('0', { allowZero: true }), 0);
+  });
+
+  it('rejects invalid, negative, zero (when disallowed), and >2 decimal inputs', () => {
+    assert.equal(money.parseRupeesToPaise(''), null);
+    assert.equal(money.parseRupeesToPaise('0'), null);
+    assert.equal(money.parseRupeesToPaise('-10'), null);
+    assert.equal(money.parseRupeesToPaise('10.005'), null);
+    assert.equal(money.parseRupeesToPaise('abc'), null);
+  });
+
+  it('formats paise with Indian digit grouping and signs', () => {
+    assert.equal(money.formatPaise(0), '₹0.00');
+    assert.equal(money.formatPaise(1005), '₹10.05');
+    assert.equal(money.formatPaise(12345678), '₹1,23,456.78');
+    assert.equal(money.formatPaise(-45050), '-₹450.50');
+    assert.equal(money.formatPaise(5000, { signed: true }), '+₹50.00');
+  });
+});
+
+describe('Phase 4 equal split calculations', () => {
+  it('splits evenly when divisible', () => {
+    const res = money.computeEqualSplits(9000, ['u3', 'u1', 'u2']);
+    assert.deepEqual(res, [
+      { user_id: 'u1', amount_paise: 3000 },
+      { user_id: 'u2', amount_paise: 3000 },
+      { user_id: 'u3', amount_paise: 3000 },
+    ]);
+  });
+
+  it('distributes 1 leftover paisa deterministically in ascending user_id order', () => {
+    const a = money.computeEqualSplits(10000, ['u3', 'u1', 'u2']);
+    const b = money.computeEqualSplits(10000, ['u2', 'u3', 'u1']);
+    assert.deepEqual(a, b);
+    assert.deepEqual(a, [
+      { user_id: 'u1', amount_paise: 3334 },
+      { user_id: 'u2', amount_paise: 3333 },
+      { user_id: 'u3', amount_paise: 3333 },
+    ]);
+    assert.equal(a.reduce((sum, x) => sum + x.amount_paise, 0), 10000);
+  });
+
+  it('distributes 2 leftover paise to the first two sorted user_ids', () => {
+    const res = money.computeEqualSplits(101, ['c', 'a', 'b']);
+    assert.deepEqual(res, [
+      { user_id: 'a', amount_paise: 34 },
+      { user_id: 'b', amount_paise: 34 },
+      { user_id: 'c', amount_paise: 33 },
+    ]);
+  });
+
+  it('handles duplicate member ids and 1-paisa split across 3 people', () => {
+    const res = money.computeEqualSplits(1, ['b', 'a', 'a', 'c']);
+    assert.deepEqual(res, [
+      { user_id: 'a', amount_paise: 1 },
+      { user_id: 'b', amount_paise: 0 },
+      { user_id: 'c', amount_paise: 0 },
+    ]);
+  });
+});
+
+describe('Phase 4 custom split validation', () => {
+  it('accepts exact sums including zero shares', () => {
+    const res = money.validateCustomSplits(10000, [
+      { user_id: 'a', amount_paise: 7000 },
+      { user_id: 'b', amount_paise: 3000 },
+      { user_id: 'c', amount_paise: 0 },
+    ]);
+    assert.equal(res.valid, true);
+    assert.equal(res.differencePaise, 0);
+    assert.equal(res.error, null);
+  });
+
+  it('rejects splits off by even 1 paisa (under or over)', () => {
+    const under = money.validateCustomSplits(10000, [
+      { user_id: 'a', amount_paise: 5000 },
+      { user_id: 'b', amount_paise: 4999 },
+    ]);
+    assert.equal(under.valid, false);
+    assert.equal(under.differencePaise, 1);
+    assert.match(under.error, /short by ₹0.01/);
+
+    const over = money.validateCustomSplits(10000, [
+      { user_id: 'a', amount_paise: 5000 },
+      { user_id: 'b', amount_paise: 5001 },
+    ]);
+    assert.equal(over.valid, false);
+    assert.equal(over.differencePaise, -1);
+    assert.match(over.error, /exceed total by ₹0.01/);
+  });
+
+  it('rejects empty member list or negative share', () => {
+    assert.equal(money.validateCustomSplits(100, []).valid, false);
+    assert.equal(
+      money.validateCustomSplits(100, [{ user_id: 'a', amount_paise: -5 }]).valid,
+      false
+    );
+  });
+});
+
+describe('Phase 4 summary & negative kitty calculations', () => {
+  it('computes trip total, my share, kitty balance, and excludes soft-deleted rows', () => {
+    const summary = money.computeTripFinanceSummary(
+      [
+        {
+          amount_paise: 10000,
+          payment_source: 'member',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [
+            { user_id: 'me', amount_paise: 5000 },
+            { user_id: 'bob', amount_paise: 5000 },
+          ],
+        },
+        {
+          amount_paise: 8000,
+          payment_source: 'kitty',
+          kitty_holder_id: 'alice',
+          deleted_at: null,
+          splits: [
+            { user_id: 'me', amount_paise: 4000 },
+            { user_id: 'alice', amount_paise: 4000 },
+          ],
+        },
+        {
+          // Soft-deleted row must be ignored in summary
+          amount_paise: 99999,
+          payment_source: 'kitty',
+          kitty_holder_id: 'alice',
+          deleted_at: '2026-12-25T10:00:00Z',
+          splits: [{ user_id: 'me', amount_paise: 99999 }],
+        },
+      ],
+      [
+        { holder_id: 'alice', amount_paise: 5000, deleted_at: null },
+        { holder_id: 'alice', amount_paise: 9999, deleted_at: '2026-12-25T10:00:00Z' },
+      ],
+      'me'
+    );
+
+    assert.equal(summary.tripTotalPaise, 18000);
+    assert.equal(summary.mySharePaise, 9000);
+    assert.equal(summary.kittyContributedPaise, 5000);
+    assert.equal(summary.kittySpentPaise, 8000);
+    assert.equal(summary.kittyRemainingPaise, -3000);
+    assert.equal(summary.holderRemainingPaise.alice, -3000);
+  });
+});

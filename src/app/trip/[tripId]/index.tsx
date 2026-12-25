@@ -9,6 +9,7 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { ChecklistTab } from '@/features/checklist/ChecklistTab';
+import { ExpensesTab } from '@/features/expenses/ExpensesTab';
 import { useTripDetail, useTripMembers } from '@/features/trips/useTrips';
 import { formatDateRange, formatTripType } from '@/features/trips/validation';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -35,6 +36,8 @@ export default function TripDetailScreen() {
   const [activeTab, setActiveTab] = useState<TripTab>('checklist');
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [addChecklistOpen, setAddChecklistOpen] = useState(false);
+  const [addExpenseOpen, setAddExpenseOpen] = useState(false);
+  const [addKittyOpen, setAddKittyOpen] = useState(false);
 
   const tripQuery = useTripDetail(tripId ?? null);
   const membersQuery = useTripMembers(tripId ?? null);
@@ -148,6 +151,18 @@ export default function TripDetailScreen() {
           onOpenAddModal={() => setAddChecklistOpen(true)}
           onCloseAddModal={() => setAddChecklistOpen(false)}
         />
+      ) : trip && activeTab === 'expenses' ? (
+        <ExpensesTab
+          tripId={trip.id}
+          userId={userId}
+          members={members}
+          isOffline={network.isOffline}
+          addExpenseOpen={addExpenseOpen}
+          addKittyOpen={addKittyOpen}
+          onOpenAddExpense={() => setAddExpenseOpen(true)}
+          onCloseAddExpense={() => setAddExpenseOpen(false)}
+          onCloseAddKitty={() => setAddKittyOpen(false)}
+        />
       ) : (
         <ScrollView
           className="flex-1 bg-background"
@@ -159,17 +174,6 @@ export default function TripDetailScreen() {
               title="You are offline"
               message="Showing cached trip details. Reconnect to sync updates."
             />
-          ) : null}
-
-          {trip && activeTab === 'expenses' ? (
-            <Card>
-              <CardHeader>
-                <Text variant="heading">Expenses</Text>
-                <Text variant="muted">
-                  Shared expenses (stored in integer paise) arrive in Phase 4.
-                </Text>
-              </CardHeader>
-            </Card>
           ) : null}
 
           {trip && activeTab === 'balances' ? (
@@ -217,8 +221,26 @@ export default function TripDetailScreen() {
           >
             <Text variant="heading">Add to {trip?.name ?? 'trip'}</Text>
             <Button
-              label="Add checklist item"
+              label="Add expense"
               size="lg"
+              onPress={() => {
+                setAddSheetOpen(false);
+                setActiveTab('expenses');
+                setAddExpenseOpen(true);
+              }}
+            />
+            <Button
+              label="Add kitty contribution"
+              variant="outline"
+              onPress={() => {
+                setAddSheetOpen(false);
+                setActiveTab('expenses');
+                setAddKittyOpen(true);
+              }}
+            />
+            <Button
+              label="Add checklist item"
+              variant="outline"
               onPress={() => {
                 setAddSheetOpen(false);
                 setActiveTab('checklist');
