@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { useQueryClient } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { StatusBanner } from '@/components/StatusBanner';
@@ -11,17 +12,32 @@ import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getAvatarPublicUrl } from '@/features/auth/avatarImage';
 import { useMyProfile } from '@/features/auth/useMyProfile';
+import { JoinWithCodeModal } from '@/features/trips/JoinWithCodeModal';
+import {
+  clearPendingInviteToken,
+  getPendingInviteToken,
+} from '@/features/trips/pendingInvite';
+import {
+  tripQueryKeys,
+  type MyTripListItem,
+  type PendingInvitationItem,
+} from '@/features/trips/tripsApi';
+import {
+  useMyPendingInvitations,
+  useMyTrips,
+  useRespondToInvitation,
+} from '@/features/trips/useTrips';
+import { formatDateRange, formatTripType } from '@/features/trips/validation';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { supabaseEnv } from '@/lib/env';
 import { normalizeError } from '@/lib/errors';
 
 /**
- * Trips home screen (Phase 2 implements trips list & invitations).
- * Strictly enforces Phase 1 auth gating:
- * - Signed out -> /(auth)/sign-in
- * - Server CONFIRMS no profile -> /(auth)/onboarding
- * - Offline or error checking profile -> cached profile or Retry (NEVER onboarding!)
+ * Trips home screen (Phase 2).
+ * - Preserves Phase 1 auth/onboarding safety (onboarding ONLY on server-confirmed null).
+ * - Opens any pending invite token saved before sign-in/onboarding.
+ * - Lists trips with cached data first, pull-to-refresh, virtualized FlatList.
  */
 export default function TripsHomeScreen() {
   const { userId, isInitializing, isSupabaseConfigured, signOut } = useAuth();
@@ -31,6 +47,24 @@ export default function TripsHomeScreen() {
   const router = useRouter();
 
   const profileQuery = useMyProfile(userId);
+  const tripsQuery = useMyTrips(profileQuery.profile ? userId : null);
+  const invitesQuery = useMyPendingInvitations(profileQuery.profile ? userId : null);
+  const respondMutation = useRespondToInvitation(userId);
+
+  const [joinCodeOpen, setJoinCodeOpen] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [actingInviteId, setActingInviteId] = useState<string | null>(null);
+
+  // Resume any invite link opened before signing in or completing onboarding.
+  const hasProfile = Boolean(profileQuery.profile);
+  useEffect(() => {
+    if (!userId || !hasProfile) return;
+    const pendingToken = getPendingInviteToken();
+    if (pendingToken) {
+      clearPendingInviteToken();
+      router.push({ pathname: '/invite/[token]', params: { token: pendingToken } });
+    }
+  }, [userId, hasProfile, router]);
 
   if (isInitializing) {
     return (
@@ -38,7 +72,7 @@ export default function TripsHomeScreen() {
         style={{ flex: 1, backgroundColor: colors.background }}
         edges={['top', 'bottom', 'left', 'right']}
       >
-        <View className="flex-1 justify-center px-6 gap-3">
+        <View className="flex-1 justify-center gap-3 px-6">
           <View className="h-8 w-40 rounded-md bg-muted" />
           <View className="h-24 w-full rounded-xl bg-muted" />
         </View>
@@ -52,10 +86,7 @@ export default function TripsHomeScreen() {
         style={{ flex: 1, backgroundColor: colors.background }}
         edges={['top', 'bottom', 'left', 'right']}
       >
-        <ScrollView
-          className="flex-1 bg-background"
-          contentContainerClassName="mx-auto w-full max-w-md px-4 py-8 gap-5"
-        >
+        <View className="mx-auto w-full max-w-md flex-1 justify-center gap-5 px-4 py-8">
           <View className="gap-1">
             <Text variant="title">Trip Room</Text>
             <Text variant="muted">Finish configuring Supabase and Google sign-in to start.</Text>
@@ -73,7 +104,7 @@ export default function TripsHomeScreen() {
                 : supabaseEnv.message
             }
           />
-        </ScrollView>
+        </View>
       </SafeAreaView>
     );
   }
@@ -82,125 +113,293 @@ export default function TripsHomeScreen() {
     return <Redirect href="/(auth)/sign-in" />;
   }
 
-  // Only route to onboarding when the SERVER confirmed there is no profile row.
   if (profileQuery.isConfirmedMissing) {
     return <Redirect href="/(auth)/onboarding" />;
   }
 
   const profile = profileQuery.profile;
   const avatarUrl = getAvatarPublicUrl(profile?.avatar_path);
+  const trips = tripsQuery.data ?? [];
+  const pendingInvites = invitesQuery.data ?? [];
+  const isRefreshing = tripsQuery.isRefetching || invitesQuery.isRefetching;
+
+  async function handleRespond(inv: PendingInvitationItem, accept: boolean) {
+    if (actingInviteId) return;
+    setInviteError(null);
+    setActingInviteId(inv.id);
+    try {
+      const tripId = await respondMutation.mutateAsync({
+        invitationId: inv.id,
+        accept,
+        isOffline: network.isOffline,
+      });
+      if (accept && tripId) {
+        router.push({ pathname: '/trip/[tripId]', params: { tripId } });
+      }
+    } catch (error) {
+      setInviteError(normalizeError(error, { isOffline: network.isOffline }).userMessage);
+    } finally {
+      setActingInviteId(null);
+    }
+  }
+
+  function renderTripRow({ item }: { item: MyTripListItem }) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${item.name}, ${formatTripType(item.trip_type)}, ${formatDateRange(item.start_date, item.end_date)}`}
+        onPress={() => router.push({ pathname: '/trip/[tripId]', params: { tripId: item.id } })}
+        android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+        style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+        className="border-b border-border bg-card px-4 py-4"
+      >
+        <View className="flex-row items-center justify-between gap-3">
+          <View className="flex-1 gap-0.5">
+            <Text variant="heading" numberOfLines={1}>
+              {item.name}
+            </Text>
+            <Text variant="muted">
+              {formatTripType(item.trip_type)} · {formatDateRange(item.start_date, item.end_date)}
+            </Text>
+          </View>
+          {item.myRole === 'admin' ? (
+            <View className="rounded-md bg-secondary px-2.5 py-1">
+              <Text variant="mono" className="text-secondary-foreground">
+                ADMIN
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+    );
+  }
 
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: colors.background }}
       edges={['top', 'bottom', 'left', 'right']}
     >
-      <ScrollView
+      <FlatList
+        data={profile ? trips : []}
+        keyExtractor={(item) => item.id}
+        renderItem={renderTripRow}
         className="flex-1 bg-background"
-        contentContainerClassName="mx-auto w-full max-w-xl px-4 py-5 gap-5"
-      >
-        {/* Top bar */}
-        <View className="flex-row items-center justify-between gap-3">
-          <View className="flex-1 gap-0.5">
-            <Text variant="title">Trips</Text>
-            {profile ? (
-              <Text variant="muted">
-                {profile.display_name} · @{profile.username}
-              </Text>
-            ) : (
-              <Text variant="muted">Loading account...</Text>
-            )}
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open profile settings"
-            onPress={() => router.push('/profile')}
-            android_ripple={
-              Platform.OS === 'android' ? { color: colors.secondary, borderless: false } : undefined
-            }
-            style={({ pressed }) => [pressed && { opacity: 0.8 }]}
-            className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary"
-          >
-            {avatarUrl ? (
-              <Image
-                source={{ uri: avatarUrl }}
-                style={{ width: 48, height: 48 }}
-                contentFit="cover"
-              />
-            ) : (
-              <Text variant="label" className="text-secondary-foreground">
-                {profile ? profile.display_name.slice(0, 2).toUpperCase() : 'ME'}
-              </Text>
-            )}
-          </Pressable>
-        </View>
-
-        {network.isOffline ? (
-          <StatusBanner
-            tone="owed"
-            title="You are offline"
-            message={
-              profile
-                ? 'Showing your cached profile. Some updates need an internet connection.'
-                : 'Reconnect to load your profile.'
-            }
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: 32,
+          flexGrow: 1,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            onRefresh={() => {
+              void Promise.all([
+                profileQuery.refetch(),
+                tripsQuery.refetch(),
+                invitesQuery.refetch(),
+              ]);
+            }}
           />
-        ) : null}
-
-        {/* Failed profile check with NO cached profile -> Retry (never onboarding!) */}
-        {!profile && profileQuery.isError ? (
-          <View className="gap-3">
-            <StatusBanner
-              tone="destructive"
-              title="Could not check your profile"
-              message={
-                normalizeError(profileQuery.error, { isOffline: network.isOffline }).userMessage
-              }
-              actionLabel="Retry"
-              onAction={() => void profileQuery.refetch()}
-              actionLoading={profileQuery.isFetching}
-            />
-            <Button
-              label="Sign out"
-              variant="secondary"
-              onPress={() => {
-                void signOut(queryClient).then(() => router.replace('/(auth)/sign-in'));
-              }}
-            />
-          </View>
-        ) : null}
-
-        {/* Lightweight skeleton when no cached profile exists yet and check is running */}
-        {!profile && !profileQuery.isError ? (
-          <Card>
-            <CardContent className="gap-3 py-2">
-              <View className="h-5 w-36 rounded bg-muted" />
-              <View className="h-4 w-full rounded bg-muted" />
-              <View className="h-4 w-2/3 rounded bg-muted" />
-            </CardContent>
-          </Card>
-        ) : null}
-
-        {/* Clean empty state once profile is loaded (cached or fresh) */}
-        {profile ? (
-          <Card>
-            <CardHeader>
-              <Text variant="heading">No trips yet</Text>
-              <Text variant="muted">
-                You are signed in and your profile is ready. Trip creation and invitations arrive in Phase 2.
-              </Text>
-            </CardHeader>
-            <CardContent>
-              <Button
-                label="Edit profile"
-                variant="outline"
+        }
+        ListHeaderComponent={
+          <View className="mb-4 gap-4">
+            {/* Top header */}
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="flex-1 gap-0.5">
+                <Text variant="title">Trips</Text>
+                {profile ? (
+                  <Text variant="muted">
+                    {profile.display_name} · @{profile.username}
+                  </Text>
+                ) : (
+                  <Text variant="muted">Loading account...</Text>
+                )}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open profile settings"
                 onPress={() => router.push('/profile')}
+                android_ripple={
+                  Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                }
+                style={({ pressed }) => [pressed && { opacity: 0.8 }]}
+                className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary"
+              >
+                {avatarUrl ? (
+                  <Image
+                    source={{ uri: avatarUrl }}
+                    style={{ width: 48, height: 48 }}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Text variant="label" className="text-secondary-foreground">
+                    {profile ? profile.display_name.slice(0, 2).toUpperCase() : 'ME'}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+
+            {network.isOffline ? (
+              <StatusBanner
+                tone="owed"
+                title="You are offline"
+                message={
+                  profile
+                    ? 'Showing saved trips. Reconnect to create or join trips.'
+                    : 'Reconnect to load your account.'
+                }
               />
-            </CardContent>
-          </Card>
-        ) : null}
-      </ScrollView>
+            ) : null}
+
+            {!profile && profileQuery.isError ? (
+              <View className="gap-3">
+                <StatusBanner
+                  tone="destructive"
+                  title="Could not check your profile"
+                  message={
+                    normalizeError(profileQuery.error, { isOffline: network.isOffline }).userMessage
+                  }
+                  actionLabel="Retry"
+                  onAction={() => void profileQuery.refetch()}
+                  actionLoading={profileQuery.isFetching}
+                />
+                <Button
+                  label="Sign out"
+                  variant="secondary"
+                  onPress={() => {
+                    void signOut(queryClient).then(() => router.replace('/(auth)/sign-in'));
+                  }}
+                />
+              </View>
+            ) : null}
+
+            {profile ? (
+              <View className="flex-row gap-2.5">
+                <Button
+                  label="+ New trip"
+                  className="flex-1"
+                  onPress={() => router.push('/trips/new')}
+                />
+                <Button
+                  label="Join with code"
+                  variant="outline"
+                  className="flex-1"
+                  onPress={() => setJoinCodeOpen(true)}
+                />
+              </View>
+            ) : null}
+
+            {inviteError ? (
+              <StatusBanner tone="destructive" title="Invitation update failed" message={inviteError} />
+            ) : null}
+
+            {/* Pending invitations */}
+            {pendingInvites.length > 0 ? (
+              <View className="gap-2">
+                <Text variant="label" className="text-muted-foreground">
+                  Pending invitations
+                </Text>
+                {pendingInvites.map((inv) => {
+                  const busy = actingInviteId === inv.id;
+                  return (
+                    <Card key={inv.id}>
+                      <CardHeader className="mb-2">
+                        <Text variant="heading">{inv.tripName}</Text>
+                        <Text variant="muted">
+                          Invited by {inv.inviterName}
+                          {inv.inviterUsername ? ` (@${inv.inviterUsername})` : ''}
+                        </Text>
+                      </CardHeader>
+                      <CardContent className="flex-row gap-2">
+                        <Button
+                          label="Accept"
+                          loading={busy}
+                          disabled={Boolean(actingInviteId) || network.isOffline}
+                          onPress={() => void handleRespond(inv, true)}
+                          className="flex-1"
+                        />
+                        <Button
+                          label="Decline"
+                          variant="secondary"
+                          disabled={Boolean(actingInviteId) || network.isOffline}
+                          onPress={() => void handleRespond(inv, false)}
+                          className="flex-1"
+                        />
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {profile && trips.length > 0 ? (
+              <Text variant="label" className="text-muted-foreground">
+                Your trips
+              </Text>
+            ) : null}
+
+            {profile && tripsQuery.isError && trips.length === 0 ? (
+              <StatusBanner
+                tone="destructive"
+                title="Could not load trips"
+                message={
+                  normalizeError(tripsQuery.error, { isOffline: network.isOffline }).userMessage
+                }
+                actionLabel="Retry"
+                onAction={() => void tripsQuery.refetch()}
+                actionLoading={tripsQuery.isFetching}
+              />
+            ) : null}
+          </View>
+        }
+        ListEmptyComponent={
+          !profile ? (
+            !profileQuery.isError ? (
+              <Card>
+                <CardContent className="gap-3 py-2">
+                  <View className="h-5 w-36 rounded bg-muted" />
+                  <View className="h-4 w-full rounded bg-muted" />
+                </CardContent>
+              </Card>
+            ) : undefined
+          ) : tripsQuery.isLoading ? (
+            <Card>
+              <CardContent className="gap-3 py-2">
+                <View className="h-5 w-44 rounded bg-muted" />
+                <View className="h-4 w-2/3 rounded bg-muted" />
+              </CardContent>
+            </Card>
+          ) : tripsQuery.isError ? undefined : (
+            <Card>
+              <CardHeader>
+                <Text variant="heading">No trips yet</Text>
+                <Text variant="muted">
+                  Create a trip, trek, or camp — or join one using an invite link or code.
+                </Text>
+              </CardHeader>
+              <CardContent>
+                <Button label="+ Create your first trip" onPress={() => router.push('/trips/new')} />
+              </CardContent>
+            </Card>
+          )
+        }
+      />
+
+      <JoinWithCodeModal
+        visible={joinCodeOpen}
+        onClose={() => setJoinCodeOpen(false)}
+        onJoined={(tripId) => {
+          setJoinCodeOpen(false);
+          if (userId) {
+            void queryClient.invalidateQueries({ queryKey: tripQueryKeys.myTrips(userId) });
+            void queryClient.invalidateQueries({ queryKey: tripQueryKeys.myInvitations(userId) });
+          }
+          router.push({ pathname: '/trip/[tripId]', params: { tripId } });
+        }}
+      />
     </SafeAreaView>
   );
 }

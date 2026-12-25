@@ -1,0 +1,612 @@
+import { AppError, normalizeError } from '@/lib/errors';
+import { supabase } from '@/lib/supabase';
+import type {
+  ProfileRow,
+  TripInvitationRow,
+  TripInviteLinkRow,
+  TripMemberRole,
+  TripRow,
+  TripType,
+  UserSearchResult,
+} from '@/types/database';
+import {
+  normalizeInviteCode,
+  USERNAME_SEARCH_MIN_LENGTH,
+  type InviteExpiryHours,
+} from './validation';
+
+const TRIP_COLUMNS = 'id, name, trip_type, start_date, end_date, created_by, created_at, updated_at';
+const INVITE_LINK_COLUMNS = 'trip_id, token, short_code, expires_at, created_by, updated_at';
+
+export interface MyTripListItem extends TripRow {
+  myRole: TripMemberRole;
+}
+
+export interface PendingInvitationItem {
+  id: string;
+  trip_id: string;
+  inviter_id: string;
+  created_at: string;
+  tripName: string;
+  tripType: TripType;
+  startDate: string;
+  endDate: string;
+  inviterName: string;
+  inviterUsername: string;
+}
+
+export interface TripMemberView {
+  trip_id: string;
+  user_id: string;
+  role: TripMemberRole;
+  joined_at: string;
+  username: string;
+  display_name: string;
+  avatar_path: string | null;
+  upi_id: string | null;
+}
+
+export type InvitePreviewResult =
+  | {
+      ok: true;
+      tripId: string;
+      name: string;
+      tripType: TripType;
+      startDate: string;
+      endDate: string;
+      expiresAt: string;
+      memberCount: number;
+      alreadyMember: boolean;
+    }
+  | {
+      ok: false;
+      errorCode: 'INVALID_INVITE' | 'EXPIRED';
+      message: string;
+    };
+
+export type JoinTripResult =
+  | { ok: true; tripId: string }
+  | {
+      ok: false;
+      errorCode: 'INVALID_CODE' | 'INVALID_INVITE' | 'EXPIRED' | 'RATE_LIMITED' | 'NOT_AUTHENTICATED';
+      remainingAttempts?: number;
+      message: string;
+    };
+
+export const tripQueryKeys = {
+  myTrips: (userId: string) => ['trips', userId] as const,
+  myInvitations: (userId: string) => ['trip_invitations', 'mine', userId] as const,
+  tripDetail: (tripId: string) => ['trip', tripId] as const,
+  tripMembers: (tripId: string) => ['trip_members', tripId] as const,
+  tripInviteLink: (tripId: string) => ['trip_invite_link', tripId] as const,
+  tripPendingInvites: (tripId: string) => ['trip_invitations', 'trip', tripId] as const,
+};
+
+function requireClient() {
+  if (!supabase) {
+    throw new AppError({
+      kind: 'unknown',
+      userMessage: 'Supabase is not configured yet.',
+      retryable: false,
+    });
+  }
+  return supabase;
+}
+
+export async function fetchMyTrips(userId: string, signal?: AbortSignal): Promise<MyTripListItem[]> {
+  const client = requireClient();
+
+  let memberQuery = client
+    .from('trip_members')
+    .select('trip_id, role')
+    .eq('user_id', userId);
+  if (signal) memberQuery = memberQuery.abortSignal(signal);
+
+  const { data: memberships, error: memberError } = await memberQuery;
+  if (memberError) throw normalizeError(memberError);
+  if (!memberships || memberships.length === 0) return [];
+
+  const roleByTrip = new Map<string, TripMemberRole>();
+  const tripIds: string[] = [];
+  for (const row of memberships) {
+    tripIds.push(row.trip_id);
+    roleByTrip.set(row.trip_id, row.role);
+  }
+
+  let tripsQuery = client
+    .from('trips')
+    .select(TRIP_COLUMNS)
+    .in('id', tripIds)
+    .order('start_date', { ascending: false });
+  if (signal) tripsQuery = tripsQuery.abortSignal(signal);
+
+  const { data: trips, error: tripsError } = await tripsQuery;
+  if (tripsError) throw normalizeError(tripsError);
+
+  return (trips ?? []).map((trip) => ({
+    ...trip,
+    myRole: roleByTrip.get(trip.id) ?? 'member',
+  }));
+}
+
+export async function fetchMyPendingInvitations(
+  userId: string,
+  signal?: AbortSignal
+): Promise<PendingInvitationItem[]> {
+  const client = requireClient();
+
+  let invQuery = client
+    .from('trip_invitations')
+    .select('id, trip_id, inviter_id, created_at')
+    .eq('invitee_id', userId)
+    .eq('status', 'pending')
+    .order('created_at', { ascending: false });
+  if (signal) invQuery = invQuery.abortSignal(signal);
+
+  const { data: invRows, error: invError } = await invQuery;
+  if (invError) throw normalizeError(invError);
+  if (!invRows || invRows.length === 0) return [];
+
+  const inviterIds = [...new Set(invRows.map((r) => r.inviter_id))];
+  const tripIds = [...new Set(invRows.map((r) => r.trip_id))];
+
+  let profilesQuery = client
+    .from('profiles')
+    .select('id, username, display_name')
+    .in('id', inviterIds);
+  if (signal) profilesQuery = profilesQuery.abortSignal(signal);
+
+  let previewsQuery = client
+    .from('trips')
+    .select('id, name, trip_type, start_date, end_date')
+    .in('id', tripIds);
+  if (signal) previewsQuery = previewsQuery.abortSignal(signal);
+
+  // Fetch in parallel (no waterfall!). Note: invitee may not be a member of trip yet,
+  // so trip info falls back cleanly if RLS hides it until joined.
+  const [profilesRes, tripsRes] = await Promise.all([profilesQuery, previewsQuery]);
+  if (profilesRes.error) throw normalizeError(profilesRes.error);
+
+  const profileMap = new Map(
+    (profilesRes.data ?? []).map((p) => [p.id, p])
+  );
+  const tripMap = new Map(
+    (tripsRes.data ?? []).map((t) => [t.id, t])
+  );
+
+  return invRows.map((row) => {
+    const inviter = profileMap.get(row.inviter_id);
+    const trip = tripMap.get(row.trip_id);
+    return {
+      id: row.id,
+      trip_id: row.trip_id,
+      inviter_id: row.inviter_id,
+      created_at: row.created_at,
+      tripName: trip?.name ?? 'Trip invitation',
+      tripType: trip?.trip_type ?? 'trip',
+      startDate: trip?.start_date ?? '',
+      endDate: trip?.end_date ?? '',
+      inviterName: inviter?.display_name ?? 'A friend',
+      inviterUsername: inviter?.username ?? '',
+    };
+  });
+}
+
+export async function fetchTripDetail(tripId: string, signal?: AbortSignal): Promise<TripRow> {
+  const client = requireClient();
+  let query = client.from('trips').select(TRIP_COLUMNS).eq('id', tripId);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query.single();
+  if (error) throw normalizeError(error);
+  return data;
+}
+
+export async function fetchTripMembersWithProfiles(
+  tripId: string,
+  signal?: AbortSignal
+): Promise<TripMemberView[]> {
+  const client = requireClient();
+
+  let membersQuery = client
+    .from('trip_members')
+    .select('trip_id, user_id, role, joined_at')
+    .eq('trip_id', tripId)
+    .order('joined_at', { ascending: true });
+  if (signal) membersQuery = membersQuery.abortSignal(signal);
+
+  const { data: members, error: membersError } = await membersQuery;
+  if (membersError) throw normalizeError(membersError);
+  if (!members || members.length === 0) return [];
+
+  const userIds = members.map((m) => m.user_id);
+
+  let profilesQuery = client
+    .from('profiles')
+    .select('id, username, display_name, avatar_path')
+    .in('id', userIds);
+  if (signal) profilesQuery = profilesQuery.abortSignal(signal);
+
+  let upiQuery = client
+    .from('user_private_details')
+    .select('user_id, upi_id')
+    .in('user_id', userIds);
+  if (signal) upiQuery = upiQuery.abortSignal(signal);
+
+  // Parallel fetch — RLS guarantees UPI IDs are returned ONLY for shared-trip members!
+  const [profilesRes, upiRes] = await Promise.all([profilesQuery, upiQuery]);
+  if (profilesRes.error) throw normalizeError(profilesRes.error);
+
+  const profileMap = new Map<string, Pick<ProfileRow, 'id' | 'username' | 'display_name' | 'avatar_path'>>(
+    (profilesRes.data ?? []).map((p) => [p.id, p])
+  );
+  const upiMap = new Map<string, string | null>(
+    (upiRes.data ?? []).map((u) => [u.user_id, u.upi_id])
+  );
+
+  return members.map((member) => {
+    const profile = profileMap.get(member.user_id);
+    return {
+      ...member,
+      username: profile?.username ?? 'member',
+      display_name: profile?.display_name ?? 'Member',
+      avatar_path: profile?.avatar_path ?? null,
+      upi_id: upiMap.get(member.user_id) ?? null,
+    };
+  });
+}
+
+export async function fetchTripPendingInvites(
+  tripId: string,
+  signal?: AbortSignal
+): Promise<(Pick<TripInvitationRow, 'id' | 'invitee_id' | 'created_at'> & { username: string; display_name: string })[]> {
+  const client = requireClient();
+
+  let query = client
+    .from('trip_invitations')
+    .select('id, invitee_id, created_at')
+    .eq('trip_id', tripId)
+    .eq('status', 'pending')
+    .order('created_at', { ascending: false });
+  if (signal) query = query.abortSignal(signal);
+
+  const { data: invites, error } = await query;
+  if (error) throw normalizeError(error);
+  if (!invites || invites.length === 0) return [];
+
+  const inviteeIds = invites.map((i) => i.invitee_id);
+  let pQuery = client.from('profiles').select('id, username, display_name').in('id', inviteeIds);
+  if (signal) pQuery = pQuery.abortSignal(signal);
+  const { data: profiles } = await pQuery;
+  const pMap = new Map((profiles ?? []).map((p) => [p.id, p]));
+
+  return invites.map((inv) => ({
+    ...inv,
+    username: pMap.get(inv.invitee_id)?.username ?? 'user',
+    display_name: pMap.get(inv.invitee_id)?.display_name ?? 'Invited user',
+  }));
+}
+
+export async function fetchTripInviteLink(
+  tripId: string,
+  signal?: AbortSignal
+): Promise<TripInviteLinkRow | null> {
+  const client = requireClient();
+  let query = client
+    .from('trip_invite_links')
+    .select(INVITE_LINK_COLUMNS)
+    .eq('trip_id', tripId);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle();
+  if (error) throw normalizeError(error);
+  return data;
+}
+
+export async function createTrip(input: {
+  name: string;
+  tripType: TripType;
+  startDate: string;
+  endDate: string;
+  isOffline: boolean;
+}): Promise<TripRow> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to create a trip.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('create_trip', {
+    p_name: input.name.trim(),
+    p_trip_type: input.tripType,
+    p_start_date: input.startDate.trim(),
+    p_end_date: input.endDate.trim(),
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+  return data;
+}
+
+export async function searchUsersByUsername(
+  prefix: string,
+  signal?: AbortSignal
+): Promise<UserSearchResult[]> {
+  const cleaned = prefix.trim().toLowerCase();
+  if (cleaned.length < USERNAME_SEARCH_MIN_LENGTH) return [];
+
+  const client = requireClient();
+  let query = client.rpc('search_users_by_username', { p_prefix: cleaned });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  if (error) throw normalizeError(error);
+  return data ?? [];
+}
+
+export async function sendTripInvitation(input: {
+  tripId: string;
+  inviterId: string;
+  inviteeId: string;
+  isOffline: boolean;
+}): Promise<void> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to send an invitation.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { error } = await client.from('trip_invitations').insert({
+    trip_id: input.tripId,
+    inviter_id: input.inviterId,
+    invitee_id: input.inviteeId,
+    status: 'pending',
+  });
+  if (error) {
+    if (error.code === '23505') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage: 'This user already has a pending invitation.',
+        retryable: false,
+        cause: error,
+      });
+    }
+    throw normalizeError(error, { isOffline: input.isOffline });
+  }
+}
+
+export async function cancelTripInvitation(invitationId: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client
+    .from('trip_invitations')
+    .update({ status: 'cancelled' })
+    .eq('id', invitationId);
+  if (error) throw normalizeError(error);
+}
+
+export async function respondToInvitation(input: {
+  invitationId: string;
+  accept: boolean;
+  isOffline: boolean;
+}): Promise<string> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to respond to this invitation.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('respond_to_trip_invitation', {
+    p_invitation_id: input.invitationId,
+    p_accept: input.accept,
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+  return data;
+}
+
+export async function resetTripInviteLink(input: {
+  tripId: string;
+  expiresInHours: InviteExpiryHours;
+  isOffline: boolean;
+}): Promise<TripInviteLinkRow> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to reset the invite link.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('reset_trip_invite_link', {
+    p_trip_id: input.tripId,
+    p_expires_in_hours: input.expiresInHours,
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+  return data;
+}
+
+export async function getInvitePreviewByToken(
+  token: string,
+  signal?: AbortSignal
+): Promise<InvitePreviewResult> {
+  const client = requireClient();
+  let query = client.rpc('get_invite_preview_by_token', { p_token: token.trim() });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  if (error) throw normalizeError(error);
+
+  const obj = data as Record<string, unknown> | null;
+  if (!obj || obj.ok !== true) {
+    const code = obj?.error_code === 'EXPIRED' ? 'EXPIRED' : 'INVALID_INVITE';
+    return {
+      ok: false,
+      errorCode: code,
+      message:
+        code === 'EXPIRED'
+          ? 'This invite link has expired. Ask a trip admin for a new one.'
+          : 'This invite link is invalid or was reset.',
+    };
+  }
+
+  return {
+    ok: true,
+    tripId: String(obj.trip_id),
+    name: String(obj.name),
+    tripType: obj.trip_type as TripType,
+    startDate: String(obj.start_date),
+    endDate: String(obj.end_date),
+    expiresAt: String(obj.expires_at),
+    memberCount: Number(obj.member_count ?? 1),
+    alreadyMember: Boolean(obj.already_member),
+  };
+}
+
+function parseJoinResult(data: unknown): JoinTripResult {
+  const obj = data as Record<string, unknown> | null;
+  if (obj && obj.ok === true && typeof obj.trip_id === 'string') {
+    return { ok: true, tripId: obj.trip_id };
+  }
+
+  const code = String(obj?.error_code ?? 'INVALID_CODE');
+  const remaining =
+    typeof obj?.remaining_attempts === 'number' ? obj.remaining_attempts : undefined;
+
+  if (code === 'RATE_LIMITED') {
+    return {
+      ok: false,
+      errorCode: 'RATE_LIMITED',
+      remainingAttempts: 0,
+      message: 'Too many wrong attempts. Please wait 15 minutes and try again.',
+    };
+  }
+  if (code === 'EXPIRED') {
+    return {
+      ok: false,
+      errorCode: 'EXPIRED',
+      remainingAttempts: remaining,
+      message: 'This invite has expired. Ask a trip admin to reset it.',
+    };
+  }
+  if (code === 'NOT_AUTHENTICATED') {
+    return {
+      ok: false,
+      errorCode: 'NOT_AUTHENTICATED',
+      message: 'Sign in to join this trip.',
+    };
+  }
+  if (code === 'INVALID_INVITE') {
+    return {
+      ok: false,
+      errorCode: 'INVALID_INVITE',
+      message: 'This invite link is invalid or was reset.',
+    };
+  }
+  return {
+    ok: false,
+    errorCode: 'INVALID_CODE',
+    remainingAttempts: remaining,
+    message:
+      remaining !== undefined
+        ? `Invalid invite code. ${remaining} attempt${remaining === 1 ? '' : 's'} left before a 15-minute cooldown.`
+        : 'Invalid invite code. Check the characters and try again.',
+  };
+}
+
+export async function joinTripByToken(token: string, isOffline: boolean): Promise<JoinTripResult> {
+  if (isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to join this trip.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('join_trip_by_invite_token', {
+    p_token: token.trim(),
+  });
+  if (error) throw normalizeError(error, { isOffline });
+  return parseJoinResult(data);
+}
+
+export async function joinTripByCode(code: string, isOffline: boolean): Promise<JoinTripResult> {
+  if (isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to join with a code.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('join_trip_by_invite_code', {
+    p_code: normalizeInviteCode(code),
+  });
+  if (error) throw normalizeError(error, { isOffline });
+  return parseJoinResult(data);
+}
+
+export async function promoteMemberToAdmin(input: {
+  tripId: string;
+  userId: string;
+  isOffline: boolean;
+}): Promise<void> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to make this member an admin.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { error } = await client.rpc('promote_trip_member_to_admin', {
+    p_trip_id: input.tripId,
+    p_user_id: input.userId,
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+}
+
+export async function leaveTrip(input: {
+  tripId: string;
+  isOffline: boolean;
+}): Promise<{ tripDeleted: boolean }> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to leave this trip.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('leave_trip', {
+    p_trip_id: input.tripId,
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+
+  const obj = data as Record<string, unknown> | null;
+  if (!obj || obj.ok !== true) {
+    const code = String(obj?.error_code ?? '');
+    if (code === 'SOLE_ADMIN') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage: 'Make another member an admin before leaving this trip.',
+        retryable: false,
+      });
+    }
+    if (code === 'NON_ZERO_BALANCE') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage: 'Settle your balance to ₹0 before leaving this trip.',
+        retryable: false,
+      });
+    }
+    throw new AppError({
+      kind: 'unknown',
+      userMessage: 'Could not leave this trip right now. Please try again.',
+      retryable: false,
+    });
+  }
+
+  return { tripDeleted: Boolean(obj.trip_deleted) };
+}
