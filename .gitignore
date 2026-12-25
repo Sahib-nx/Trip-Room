@@ -9,14 +9,17 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Native
+# Native signing (never commit keystores or passwords)
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
+key.properties
+release-signing/
 
 # Metro
 .metro-health-check*

@@ -1,0 +1,258 @@
+name: Android Release APK
+
+# IMPORTANT: Do NOT rename this workflow file without preserving a strictly
+# increasing versionCode strategy. versionCode is derived from github.run_number:
+#   armeabi-v7a = github.run_number * 10 + 1
+#   arm64-v8a   = github.run_number * 10 + 2
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional prerelease tag (e.g. v0.1.0-pre.1). Leave blank to auto-generate.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Type check, lint, contrast & tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx eslint .
+
+      - name: Verify Trail theme contrast
+        run: node scripts/verify-contrast.mjs
+
+      - name: Run unit tests
+        run: node --test scripts/phase0.test.mjs
+
+  build-and-release:
+    name: Build signed APKs & publish release
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      BASE_VERSION_CODE: ${{ github.run_number }}
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate required signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$KEYSTORE_B64" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -z "$KEYSTORE_PASS" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$KEY_ALIAS" ] && missing="$missing ANDROID_KEY_ALIAS"
+          [ -z "$KEY_PASS" ] && missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Secrets:$missing"
+            exit 1
+          fi
+          echo "All required Android signing secrets are configured."
+
+      - name: Determine release tag and stability
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            RELEASE_TAG="$REF_NAME"
+            IS_PRERELEASE="false"
+          else
+            # Manual runs are always prereleases.
+            IS_PRERELEASE="true"
+            if [ -n "$INPUT_TAG" ]; then
+              RELEASE_TAG="$INPUT_TAG"
+            else
+              APP_VER=$(node -p "require('./package.json').version")
+              RELEASE_TAG="v${APP_VER}-pre.${RUN_NUMBER}"
+            fi
+          fi
+
+          if ! echo "$RELEASE_TAG" | grep -Eq '^v[0-9A-Za-z._-]+$'; then
+            echo "::error::Invalid release tag format: $RELEASE_TAG (expected e.g. v0.1.0 or v0.1.0-pre.1)"
+            exit 1
+          fi
+
+          ARMV7_CODE=$(( RUN_NUMBER * 10 + 1 ))
+          ARM64_CODE=$(( RUN_NUMBER * 10 + 2 ))
+
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "armv7_code=$ARMV7_CODE" >> "$GITHUB_OUTPUT"
+          echo "arm64_code=$ARM64_CODE" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $RELEASE_TAG (prerelease=$IS_PRERELEASE, armeabi-v7a=$ARMV7_CODE, arm64-v8a=$ARM64_CODE)"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Android native project (Expo prebuild)
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Decode release keystore outside repo
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/triproom-upload.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "TRIPROOM_UPLOAD_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Build signed split release APKs
+        working-directory: ./android
+        env:
+          TRIPROOM_REQUIRE_RELEASE_SIGNING: 'true'
+          TRIPROOM_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TRIPROOM_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TRIPROOM_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ env.BASE_VERSION_CODE }}
+        run: ./gradlew assembleRelease --no-daemon -PtriproomVersionCode="$BASE_VERSION_CODE"
+
+      - name: Package, verify signatures & versionCodes, and compute SHA-256
+        id: pkg
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          EXPECTED_ARMV7: ${{ steps.meta.outputs.armv7_code }}
+          EXPECTED_ARM64: ${{ steps.meta.outputs.arm64_code }}
+        run: |
+          OUT_DIR="$RUNNER_TEMP/release-assets"
+          mkdir -p "$OUT_DIR"
+
+          ARM64_SRC=$(find android/app/build/outputs/apk/release -name "*arm64-v8a*release*.apk" | head -n 1)
+          ARMV7_SRC=$(find android/app/build/outputs/apk/release -name "*armeabi-v7a*release*.apk" | head -n 1)
+
+          if [ -z "$ARM64_SRC" ] || [ -z "$ARMV7_SRC" ]; then
+            echo "::error::Expected arm64-v8a and armeabi-v7a APKs were not found."
+            ls -la android/app/build/outputs/apk/release || true
+            exit 1
+          fi
+
+          ARM64_APK="trip-room-${RELEASE_TAG}-arm64-v8a.apk"
+          ARMV7_APK="trip-room-${RELEASE_TAG}-armeabi-v7a.apk"
+          cp "$ARM64_SRC" "$OUT_DIR/$ARM64_APK"
+          cp "$ARMV7_SRC" "$OUT_DIR/$ARMV7_APK"
+
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+          AAPT2="$BUILD_TOOLS_DIR/aapt2"
+
+          for APK_NAME in "$ARM64_APK" "$ARMV7_APK"; do
+            CERT_INFO=$("$APKSIGNER" verify --print-certs "$OUT_DIR/$APK_NAME")
+            if echo "$CERT_INFO" | grep -qi "CN=Android Debug"; then
+              echo "::error::$APK_NAME is signed with the debug keystore!"
+              exit 1
+            fi
+          done
+
+          ACTUAL_ARM64=$("$AAPT2" dump badging "$OUT_DIR/$ARM64_APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
+          ACTUAL_ARMV7=$("$AAPT2" dump badging "$OUT_DIR/$ARMV7_APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
+
+          if [ "$ACTUAL_ARM64" != "$EXPECTED_ARM64" ] || [ "$ACTUAL_ARMV7" != "$EXPECTED_ARMV7" ]; then
+            echo "::error::versionCode mismatch (arm64: got=$ACTUAL_ARM64 expected=$EXPECTED_ARM64; armv7: got=$ACTUAL_ARMV7 expected=$EXPECTED_ARMV7)"
+            exit 1
+          fi
+
+          (
+            cd "$OUT_DIR"
+            sha256sum "$ARM64_APK" "$ARMV7_APK" > SHA256SUMS.txt
+          )
+          cat "$OUT_DIR/SHA256SUMS.txt"
+          echo "out_dir=$OUT_DIR" >> "$GITHUB_OUTPUT"
+          echo "arm64_apk=$ARM64_APK" >> "$GITHUB_OUTPUT"
+          echo "armv7_apk=$ARMV7_APK" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          OUT_DIR: ${{ steps.pkg.outputs.out_dir }}
+          ARM64_APK: ${{ steps.pkg.outputs.arm64_apk }}
+          ARMV7_APK: ${{ steps.pkg.outputs.armv7_apk }}
+          ARM64_CODE: ${{ steps.meta.outputs.arm64_code }}
+          ARMV7_CODE: ${{ steps.meta.outputs.armv7_code }}
+        run: |
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          Trip Room Android Release \`${RELEASE_TAG}\`
+
+          - **arm64-v8a APK:** \`${ARM64_APK}\` (\`versionCode ${ARM64_CODE}\`) — most modern Android phones
+          - **armeabi-v7a APK:** \`${ARMV7_APK}\` (\`versionCode ${ARMV7_CODE}\`) — older 32-bit Android phones
+          - **Checksums:** \`SHA256SUMS.txt\` (SHA-256)
+          - **Commit:** \`${{ github.sha }}\`
+          - **Type:** $([ "$IS_PRERELEASE" = "true" ] && echo "Prerelease (manual run)" || echo "Stable release (version tag)")
+          EOF
+
+          EXTRA_ARGS=""
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            EXTRA_ARGS="--prerelease"
+          fi
+
+          gh release create "$RELEASE_TAG" \
+            "$OUT_DIR/$ARM64_APK" \
+            "$OUT_DIR/$ARMV7_APK" \
+            "$OUT_DIR/SHA256SUMS.txt" \
+            --title "Trip Room $RELEASE_TAG" \
+            --notes-file "$NOTES_FILE" \
+            --target "${{ github.sha }}" \
+            $EXTRA_ARGS
+
+      - name: Clean up decoded keystore
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/triproom-upload.jks"
+          rm -rf "$RUNNER_TEMP/release-assets" "$RUNNER_TEMP/release-notes.md"

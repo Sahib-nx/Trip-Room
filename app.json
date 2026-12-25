@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "io.github.sahibnx.triproom",
+      "versionCode": 1,
       "backgroundColor": "#F7F5F0",
       "adaptiveIcon": {
         "backgroundColor": "#F7F5F0",
@@ -41,7 +42,8 @@
           }
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "./plugins/withReleaseAndroidConfig.js"
     ],
     "experiments": {
       "typedRoutes": true,

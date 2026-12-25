@@ -131,3 +131,11 @@ Apply these principles consistently:
 - **Request timeouts:** 10-second default timeout for normal data requests; allow a longer configurable timeout for file uploads and update downloads.
 - **Mutation retry safety:** Never auto-retry non-idempotent creates (such as adding an expense) unless an idempotency mechanism guarantees a repeat cannot create a duplicate.
 - **Phase 0 debug UI:** The status cards on the Phase 0 home screen are temporary setup/debug UI and will be replaced as Trips/Auth phases land.
+
+
+## Phase U1 Release Build Rules
+
+- **GitHub Actions workflow:** `.github/workflows/android-release.yml` — do **NOT** rename this workflow file without preserving a strictly increasing `versionCode` strategy (`github.run_number` resets if the workflow file is renamed/recreated).
+- **`versionCode` formula:** `github.run_number * 10 + 1` (`armeabi-v7a`) and `github.run_number * 10 + 2` (`arm64-v8a`).
+- **Release stability:** Version tags (`v*.*.*`) publish **stable** releases; manual runs (`workflow_dispatch`) always publish **prereleases**.
+- **Signing security:** Never commit `.jks`, `.keystore`, `key.properties`, or signing passwords. Never print secrets in CI logs. Keystore is decoded outside the repo and removed in an `if: always()` cleanup step.
