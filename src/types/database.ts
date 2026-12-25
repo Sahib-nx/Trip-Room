@@ -9,6 +9,41 @@ export type Json =
 export type TripType = 'trip' | 'trek' | 'camp';
 export type TripMemberRole = 'admin' | 'member';
 export type TripInvitationStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+export type ChecklistItemStatus = 'needed' | 'claimed' | 'packed';
+export type ChecklistEventAction =
+  | 'created'
+  | 'updated'
+  | 'claimed'
+  | 'assigned'
+  | 'status_changed'
+  | 'deleted'
+  | 'restored';
+
+export type ChecklistItemRow = {
+  id: string;
+  trip_id: string;
+  name: string;
+  quantity: number;
+  assigned_to: string | null;
+  status: ChecklistItemStatus;
+  created_by: string;
+  updated_by: string;
+  deleted_at: string | null;
+  deleted_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ChecklistItemEventRow = {
+  id: number;
+  trip_id: string;
+  item_id: string;
+  actor_id: string;
+  action: ChecklistEventAction;
+  summary: string;
+  changes: Json;
+  created_at: string;
+};
 
 export type ProfileRow = {
   id: string;
@@ -182,6 +217,35 @@ export type Database = {
         };
         Relationships: [];
       };
+      checklist_items: {
+        Row: ChecklistItemRow;
+        Insert: {
+          id?: string;
+          trip_id: string;
+          name: string;
+          quantity?: number;
+          assigned_to?: string | null;
+          status?: ChecklistItemStatus;
+          created_by?: string;
+          updated_by?: string;
+          deleted_at?: string | null;
+        };
+        Update: {
+          name?: string;
+          quantity?: number;
+          assigned_to?: string | null;
+          status?: ChecklistItemStatus;
+          deleted_at?: string | null;
+          updated_by?: string;
+        };
+        Relationships: [];
+      };
+      checklist_item_events: {
+        Row: ChecklistItemEventRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -226,6 +290,10 @@ export type Database = {
       };
       leave_trip: {
         Args: { p_trip_id: string };
+        Returns: Json;
+      };
+      claim_checklist_item: {
+        Args: { p_item_id: string };
         Returns: Json;
       };
     };

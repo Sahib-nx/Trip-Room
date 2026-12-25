@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { ChecklistTab } from '@/features/checklist/ChecklistTab';
 import { useTripDetail, useTripMembers } from '@/features/trips/useTrips';
 import { formatDateRange, formatTripType } from '@/features/trips/validation';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -33,6 +34,7 @@ export default function TripDetailScreen() {
 
   const [activeTab, setActiveTab] = useState<TripTab>('checklist');
   const [addSheetOpen, setAddSheetOpen] = useState(false);
+  const [addChecklistOpen, setAddChecklistOpen] = useState(false);
 
   const tripQuery = useTripDetail(tripId ?? null);
   const membersQuery = useTripMembers(tripId ?? null);
@@ -42,12 +44,21 @@ export default function TripDetailScreen() {
   }
 
   const trip = tripQuery.data ?? null;
-  const memberCount = membersQuery.data?.length ?? 0;
+  const members = membersQuery.data ?? [];
+  const memberCount = members.length;
 
   function openMembers() {
     if (!tripId) return;
     setAddSheetOpen(false);
     router.push({ pathname: '/trip/[tripId]/members', params: { tripId } });
+  }
+
+  function handleAddPress() {
+    if (activeTab === 'checklist') {
+      setAddChecklistOpen(true);
+    } else {
+      setAddSheetOpen(true);
+    }
   }
 
   return (
@@ -87,10 +98,7 @@ export default function TripDetailScreen() {
       </View>
 
       {/* Strictly 3 tabs: Checklist, Expenses, Balances */}
-      <View
-        accessibilityRole="tablist"
-        className="flex-row border-b border-border bg-card"
-      >
+      <View accessibilityRole="tablist" className="flex-row border-b border-border bg-card">
         {TABS.map((tab) => {
           const selected = activeTab === tab.key;
           return (
@@ -118,64 +126,64 @@ export default function TripDetailScreen() {
         })}
       </View>
 
-      <ScrollView
-        className="flex-1 bg-background"
-        contentContainerClassName="mx-auto w-full max-w-xl px-4 py-5 gap-4 pb-28"
-      >
-        {network.isOffline ? (
-          <StatusBanner
-            tone="owed"
-            title="You are offline"
-            message="Showing cached trip details. Reconnect to invite members or sync updates."
-          />
-        ) : null}
-
-        {!trip && tripQuery.isError ? (
+      {/* Tab body */}
+      {!trip && tripQuery.isError ? (
+        <View className="p-4">
           <StatusBanner
             tone="destructive"
             title="Could not open trip"
-            message={
-              normalizeError(tripQuery.error, { isOffline: network.isOffline }).userMessage
-            }
+            message={normalizeError(tripQuery.error, { isOffline: network.isOffline }).userMessage}
             actionLabel="Retry"
             onAction={() => void tripQuery.refetch()}
             actionLoading={tripQuery.isFetching}
           />
-        ) : null}
+        </View>
+      ) : trip && activeTab === 'checklist' ? (
+        <ChecklistTab
+          tripId={trip.id}
+          userId={userId}
+          members={members}
+          isOffline={network.isOffline}
+          addModalOpen={addChecklistOpen}
+          onOpenAddModal={() => setAddChecklistOpen(true)}
+          onCloseAddModal={() => setAddChecklistOpen(false)}
+        />
+      ) : (
+        <ScrollView
+          className="flex-1 bg-background"
+          contentContainerClassName="mx-auto w-full max-w-xl px-4 py-5 gap-4 pb-28"
+        >
+          {network.isOffline ? (
+            <StatusBanner
+              tone="owed"
+              title="You are offline"
+              message="Showing cached trip details. Reconnect to sync updates."
+            />
+          ) : null}
 
-        {trip && activeTab === 'checklist' ? (
-          <Card>
-            <CardHeader>
-              <Text variant="heading">Checklist</Text>
-              <Text variant="muted">
-                Shared packing lists arrive in Phase 3. Use + Add below to invite friends to this trip right now.
-              </Text>
-            </CardHeader>
-          </Card>
-        ) : null}
+          {trip && activeTab === 'expenses' ? (
+            <Card>
+              <CardHeader>
+                <Text variant="heading">Expenses</Text>
+                <Text variant="muted">
+                  Shared expenses (stored in integer paise) arrive in Phase 4.
+                </Text>
+              </CardHeader>
+            </Card>
+          ) : null}
 
-        {trip && activeTab === 'expenses' ? (
-          <Card>
-            <CardHeader>
-              <Text variant="heading">Expenses</Text>
-              <Text variant="muted">
-                Shared expenses (stored in integer paise) arrive in Phase 4. Use + Add below to invite trip members.
-              </Text>
-            </CardHeader>
-          </Card>
-        ) : null}
-
-        {trip && activeTab === 'balances' ? (
-          <Card>
-            <CardHeader>
-              <Text variant="heading">Balances</Text>
-              <Text variant="muted">
-                Net balances and UPI settlements arrive in Phase 5. Tap Members above to view shared UPI IDs.
-              </Text>
-            </CardHeader>
-          </Card>
-        ) : null}
-      </ScrollView>
+          {trip && activeTab === 'balances' ? (
+            <Card>
+              <CardHeader>
+                <Text variant="heading">Balances</Text>
+                <Text variant="muted">
+                  Net balances and UPI settlements arrive in Phase 5. Tap Members above to view shared UPI IDs.
+                </Text>
+              </CardHeader>
+            </Card>
+          ) : null}
+        </ScrollView>
+      )}
 
       {/* One clearly labelled + Add button */}
       {trip ? (
@@ -184,10 +192,12 @@ export default function TripDetailScreen() {
           className="border-t border-border bg-card px-4 pt-3"
         >
           <Button
-            label="+ Add"
+            label={activeTab === 'checklist' ? '+ Add item' : '+ Add'}
             size="lg"
-            accessibilityLabel="Add to trip"
-            onPress={() => setAddSheetOpen(true)}
+            accessibilityLabel={
+              activeTab === 'checklist' ? 'Add checklist item' : 'Add to trip'
+            }
+            onPress={handleAddPress}
           />
         </View>
       ) : null}
@@ -207,10 +217,15 @@ export default function TripDetailScreen() {
           >
             <Text variant="heading">Add to {trip?.name ?? 'trip'}</Text>
             <Button
-              label="Invite member"
+              label="Add checklist item"
               size="lg"
-              onPress={openMembers}
+              onPress={() => {
+                setAddSheetOpen(false);
+                setActiveTab('checklist');
+                setAddChecklistOpen(true);
+              }}
             />
+            <Button label="Invite member" variant="outline" onPress={openMembers} />
             <Button
               label="Cancel"
               variant="secondary"

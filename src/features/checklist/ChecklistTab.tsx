@@ -1,0 +1,396 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
+
+import { StatusBanner } from '@/components/StatusBanner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Text } from '@/components/ui/text';
+import type { TripMemberView } from '@/features/trips/tripsApi';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { normalizeError } from '@/lib/errors';
+import { cn } from '@/lib/utils';
+import type { ChecklistItemRow } from '@/types/database';
+import { checklistQueryKeys } from './checklistApi';
+import { AddChecklistItemModal, EditChecklistItemModal } from './ChecklistModals';
+import {
+  useChecklistItems,
+  useClaimChecklistItem,
+  useDeleteChecklistItem,
+  useRestoreChecklistItem,
+  useUpdateChecklistItem,
+} from './useChecklist';
+import { useChecklistRealtime } from './useChecklistRealtime';
+import {
+  filterChecklistItems,
+  formatChecklistStatus,
+  type ChecklistFilter,
+} from './validation';
+
+export interface ChecklistTabProps {
+  tripId: string;
+  userId: string | null;
+  members: TripMemberView[];
+  isOffline: boolean;
+  addModalOpen: boolean;
+  onCloseAddModal: () => void;
+  onOpenAddModal: () => void;
+}
+
+const FILTERS: readonly { value: ChecklistFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'mine', label: 'Mine' },
+  { value: 'unclaimed', label: 'Unclaimed' },
+];
+
+export function ChecklistTab({
+  tripId,
+  userId,
+  members,
+  isOffline,
+  addModalOpen,
+  onCloseAddModal,
+  onOpenAddModal,
+}: ChecklistTabProps) {
+  const { colors } = useAppTheme();
+  const queryClient = useQueryClient();
+
+  useChecklistRealtime(tripId);
+
+  const itemsQuery = useChecklistItems(tripId);
+  const claimMutation = useClaimChecklistItem(tripId, userId);
+  const updateMutation = useUpdateChecklistItem(tripId);
+  const deleteMutation = useDeleteChecklistItem(tripId);
+  const restoreMutation = useRestoreChecklistItem(tripId);
+
+  const [filter, setFilter] = useState<ChecklistFilter>('all');
+  const [editingItem, setEditingItem] = useState<ChecklistItemRow | null>(null);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+  const [undoItem, setUndoItem] = useState<ChecklistItemRow | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
+
+  const memberNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of members) {
+      map.set(m.user_id, m.user_id === userId ? 'You' : m.display_name);
+    }
+    return map;
+  }, [members, userId]);
+
+  const allItems = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data]);
+  const counts = useMemo(
+    () => ({
+      all: allItems.length,
+      mine: allItems.filter((i) => Boolean(userId) && i.assigned_to === userId).length,
+      unclaimed: allItems.filter((i) => i.assigned_to === null).length,
+    }),
+    [allItems, userId]
+  );
+  const visibleItems = useMemo(
+    () => filterChecklistItems(allItems, filter, userId),
+    [allItems, filter, userId]
+  );
+
+  async function handleClaim(item: ChecklistItemRow) {
+    if (claimingId || isOffline) return;
+    setBannerError(null);
+    setClaimingId(item.id);
+    try {
+      const result = await claimMutation.mutateAsync({ itemId: item.id, isOffline });
+      if (!result.ok) {
+        setBannerError(result.message);
+      }
+    } catch (err) {
+      setBannerError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setClaimingId(null);
+    }
+  }
+
+  function handleDelete(item: ChecklistItemRow) {
+    setEditingItem(null);
+    setBannerError(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoItem(item);
+
+    undoTimerRef.current = setTimeout(() => {
+      setUndoItem(null);
+    }, 5000);
+
+    deleteMutation.mutate(
+      { itemId: item.id, isOffline },
+      {
+        onError: (err) => {
+          if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+          setUndoItem(null);
+          setBannerError(normalizeError(err, { isOffline }).userMessage);
+        },
+      }
+    );
+  }
+
+  async function handleUndoDelete() {
+    if (!undoItem || restoreMutation.isPending) return;
+    const target = undoItem;
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoItem(null);
+    setBannerError(null);
+    try {
+      await restoreMutation.mutateAsync({ itemId: target.id, isOffline });
+    } catch (err) {
+      setBannerError(normalizeError(err, { isOffline }).userMessage);
+    }
+  }
+
+  function renderItem({ item }: { item: ChecklistItemRow }) {
+    const isUnassigned = item.assigned_to === null;
+    const assigneeLabel = item.assigned_to
+      ? memberNameById.get(item.assigned_to) ?? 'Member'
+      : null;
+
+    const badgeBg =
+      item.status === 'packed'
+        ? 'bg-primary'
+        : item.status === 'claimed'
+          ? 'bg-secondary'
+          : 'bg-owed';
+    const badgeFg =
+      item.status === 'packed'
+        ? 'text-primary-foreground'
+        : item.status === 'claimed'
+          ? 'text-secondary-foreground'
+          : 'text-owed-foreground';
+
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${item.name}, quantity ${item.quantity}, ${formatChecklistStatus(item.status)}${assigneeLabel ? `, assigned to ${assigneeLabel}` : ', unassigned'}`}
+        onPress={() => setEditingItem(item)}
+        android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+        style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+        className="border-b border-border bg-card px-4 py-3.5"
+      >
+        <View className="flex-row items-center gap-3">
+          <View className="flex-1 gap-1">
+            <View className="flex-row items-center gap-2">
+              <Text variant="heading" numberOfLines={2} className="flex-shrink">
+                {item.name}
+              </Text>
+              <Text
+                className="text-sm font-semibold text-muted-foreground"
+                style={{ fontVariant: ['tabular-nums'] }}
+              >
+                ×{item.quantity}
+              </Text>
+            </View>
+
+            <View className="flex-row flex-wrap items-center gap-2">
+              <View className={cn('rounded-md px-2 py-0.5', badgeBg)}>
+                <Text variant="mono" className={badgeFg}>
+                  {formatChecklistStatus(item.status).toUpperCase()}
+                </Text>
+              </View>
+              {assigneeLabel ? (
+                <Text variant="muted">{assigneeLabel}</Text>
+              ) : null}
+            </View>
+          </View>
+
+          {isUnassigned ? (
+            <Button
+              label="I'll bring it"
+              loading={claimingId === item.id}
+              disabled={Boolean(claimingId) || isOffline}
+              onPress={() => void handleClaim(item)}
+            />
+          ) : null}
+        </View>
+      </Pressable>
+    );
+  }
+
+  return (
+    <View className="flex-1">
+      <FlatList
+        data={visibleItems}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        className="flex-1 bg-background"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: 112,
+          flexGrow: 1,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={itemsQuery.isRefetching}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            onRefresh={() => void itemsQuery.refetch()}
+          />
+        }
+        ListHeaderComponent={
+          <View className="mb-3 gap-3">
+            {/* Wrapping filter chips (UI/UX Pro Max reflow rule) */}
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Checklist filter"
+              className="flex-row flex-wrap gap-2"
+            >
+              {FILTERS.map((f) => {
+                const selected = filter === f.value;
+                return (
+                  <Pressable
+                    key={f.value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    onPress={() => setFilter(f.value)}
+                    android_ripple={
+                      Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                    }
+                    style={({ pressed }) => [pressed && { opacity: 0.8 }]}
+                    className={cn(
+                      'min-h-12 items-center justify-center rounded-lg border px-3.5',
+                      selected
+                        ? 'border-primary bg-primary'
+                        : 'border-input bg-card'
+                    )}
+                  >
+                    <Text
+                      variant="label"
+                      className={selected ? 'text-primary-foreground' : 'text-foreground'}
+                    >
+                      {f.label} ({counts[f.value]})
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {isOffline ? (
+              <StatusBanner
+                tone="owed"
+                title="You are offline"
+                message="Showing cached checklist items. Reconnect to add, claim, or edit."
+              />
+            ) : null}
+
+            {bannerError ? (
+              <StatusBanner
+                tone="destructive"
+                title="Checklist update failed"
+                message={bannerError}
+              />
+            ) : null}
+
+            {itemsQuery.isError && allItems.length === 0 ? (
+              <StatusBanner
+                tone="destructive"
+                title="Could not load checklist"
+                message={normalizeError(itemsQuery.error, { isOffline }).userMessage}
+                actionLabel="Retry"
+                onAction={() => void itemsQuery.refetch()}
+                actionLoading={itemsQuery.isFetching}
+              />
+            ) : null}
+          </View>
+        }
+        ListEmptyComponent={
+          itemsQuery.isLoading ? (
+            <Card>
+              <CardContent className="gap-3 py-2">
+                <View className="h-5 w-40 rounded bg-muted" />
+                <View className="h-4 w-2/3 rounded bg-muted" />
+              </CardContent>
+            </Card>
+          ) : itemsQuery.isError ? undefined : (
+            <Card>
+              <CardHeader>
+                <Text variant="heading">
+                  {filter === 'all'
+                    ? 'Checklist is empty'
+                    : filter === 'mine'
+                      ? 'Nothing assigned to you'
+                      : 'Everything is claimed'}
+                </Text>
+                <Text variant="muted">
+                  {filter === 'all'
+                    ? 'Add shared gear, food, or essentials so everyone knows what to bring.'
+                    : filter === 'mine'
+                      ? 'Tap "I\'ll bring it" on any unclaimed item to take responsibility for it.'
+                      : 'Great — every item on the list has someone bringing it.'}
+                </Text>
+              </CardHeader>
+              {filter === 'all' ? (
+                <CardContent>
+                  <Button label="+ Add first item" onPress={onOpenAddModal} />
+                </CardContent>
+              ) : undefined}
+            </Card>
+          )
+        }
+      />
+
+      {/* 5-second Undo toast bar */}
+      {undoItem ? (
+        <View
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          className="mx-4 mb-3 flex-row items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5"
+        >
+          <Text variant="label" numberOfLines={1} className="flex-1">
+            Deleted {undoItem.name}
+          </Text>
+          <Button
+            label="Undo"
+            variant="outline"
+            loading={restoreMutation.isPending}
+            disabled={isOffline}
+            onPress={handleUndoDelete}
+          />
+        </View>
+      ) : null}
+
+      <AddChecklistItemModal
+        visible={addModalOpen}
+        tripId={tripId}
+        members={members}
+        isOffline={isOffline}
+        onClose={onCloseAddModal}
+        onCreated={(created) => {
+          onCloseAddModal();
+          queryClient.setQueryData<ChecklistItemRow[]>(
+            checklistQueryKeys.items(tripId),
+            (old) => {
+              const list = old ?? [];
+              if (list.some((i) => i.id === created.id)) return list;
+              return [created, ...list];
+            }
+          );
+        }}
+      />
+
+      {editingItem ? (
+        <EditChecklistItemModal
+          key={editingItem.id}
+          item={editingItem}
+          members={members}
+          isOffline={isOffline}
+          onClose={() => setEditingItem(null)}
+          onSavePatch={async (itemId, patch) => {
+            await updateMutation.mutateAsync({ itemId, patch, isOffline });
+          }}
+          onDelete={handleDelete}
+        />
+      ) : null}
+    </View>
+  );
+}
