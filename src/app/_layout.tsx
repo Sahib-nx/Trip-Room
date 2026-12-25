@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { QueryProvider } from '@/components/QueryProvider';
 import { NAV_THEME } from '@/constants/theme';
+import { AuthProvider, useAuth } from '@/features/auth/AuthProvider';
 import { applySavedThemePreferenceSync, useAppTheme } from '@/hooks/useAppTheme';
 import { registerSupabaseAppStateRefresh } from '@/lib/supabase';
 
@@ -16,37 +17,56 @@ import { registerSupabaseAppStateRefresh } from '@/lib/supabase';
 applySavedThemePreferenceSync();
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
-function RootNavigator() {
+function AppShell() {
+  const { userId, isInitializing } = useAuth();
   const { resolvedTheme, isDark, colors } = useAppTheme();
 
   useEffect(() => {
-    void SplashScreen.hideAsync().catch(() => {});
-  }, []);
+    if (!isInitializing) {
+      void SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [isInitializing]);
 
   useEffect(() => {
     return registerSupabaseAppStateRefresh();
   }, []);
 
   return (
-    <ThemeProvider value={NAV_THEME[resolvedTheme]}>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      />
-      <PortalHost />
-    </ThemeProvider>
+    <QueryProvider userId={userId}>
+      <ThemeProvider value={NAV_THEME[resolvedTheme]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+          }}
+        >
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(auth)/sign-in" />
+          <Stack.Screen name="(auth)/onboarding" />
+          <Stack.Screen
+            name="profile"
+            options={{
+              headerShown: true,
+              title: 'Profile',
+              headerStyle: { backgroundColor: colors.background },
+              headerTintColor: colors.foreground,
+              headerShadowVisible: false,
+            }}
+          />
+        </Stack>
+        <PortalHost />
+      </ThemeProvider>
+    </QueryProvider>
   );
 }
 
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <QueryProvider userId={null}>
-        <RootNavigator />
-      </QueryProvider>
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>
     </SafeAreaProvider>
   );
 }

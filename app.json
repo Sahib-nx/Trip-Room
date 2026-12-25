@@ -43,7 +43,8 @@
         }
       ],
       "expo-sqlite",
-      "./plugins/withReleaseAndroidConfig.js"
+      "./plugins/withReleaseAndroidConfig.js",
+      "@react-native-google-signin/google-signin"
     ],
     "experiments": {
       "typedRoutes": true,

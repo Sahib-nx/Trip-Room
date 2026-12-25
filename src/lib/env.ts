@@ -15,6 +15,16 @@ export type SupabaseEnvStatus =
       message: string;
     };
 
+export type GoogleAuthEnvStatus =
+  | {
+      status: 'configured';
+      webClientId: string;
+    }
+  | {
+      status: 'missing';
+      message: string;
+    };
+
 function isValidHttpUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
@@ -29,6 +39,7 @@ function looksLikePlaceholder(value: string): boolean {
   return (
     lower.includes('your-project-ref') ||
     lower.includes('your_key_here') ||
+    lower.includes('your-web-client-id') ||
     lower.includes('placeholder')
   );
 }
@@ -84,4 +95,19 @@ export function getSupabaseEnvStatus(): SupabaseEnvStatus {
   };
 }
 
+export function getGoogleAuthEnvStatus(): GoogleAuthEnvStatus {
+  const rawClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ?? '';
+  if (!rawClientId || looksLikePlaceholder(rawClientId)) {
+    return {
+      status: 'missing',
+      message: 'Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to your .env file to enable Google sign-in.',
+    };
+  }
+  return {
+    status: 'configured',
+    webClientId: rawClientId,
+  };
+}
+
 export const supabaseEnv = getSupabaseEnvStatus();
+export const googleAuthEnv = getGoogleAuthEnvStatus();
