@@ -116,7 +116,7 @@ def triproomAbiOffsets = ['armeabi-v7a': 1, 'arm64-v8a': 2]
 def triproomVersionCodeProp = project.findProperty('triproomVersionCode') ?: System.getenv('ANDROID_VERSION_CODE')
 
 androidComponents {
-    onVariants { variant ->
+    onVariants(selector().all()) { variant ->
         variant.outputs.each { output ->
             def abiFilter = output.filters.find {
                 it.filterType == FilterConfiguration.FilterType.ABI
@@ -126,7 +126,7 @@ androidComponents {
             if (abiOffset != null) {
                 def baseCode = triproomVersionCodeProp
                     ? triproomVersionCodeProp.toString().toInteger()
-                    : (output.versionCode.get() ?: 1)
+                    : (output.versionCode.orNull ?: 1)
                 output.versionCode.set(baseCode * 10 + abiOffset)
             }
         }
