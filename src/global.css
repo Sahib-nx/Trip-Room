@@ -1,0 +1,55 @@
+@import 'tailwindcss';
+@import 'uniwind';
+
+/*
+ * Trail Theme — Direction A (Field Ledger).
+ * Keep light and dark variable sets strictly identical (Uniwind requirement).
+ * Synced with src/constants/theme.ts and verified by scripts/verify-contrast.mjs.
+ */
+@layer theme {
+  :root {
+    @variant light {
+      --color-background: #F7F5F0;
+      --color-foreground: #1A1E1B;
+      --color-card: #FFFFFF;
+      --color-card-foreground: #1A1E1B;
+      --color-primary: #1F5A3D;
+      --color-primary-foreground: #FFFFFF;
+      --color-secondary: #E7E3D9;
+      --color-secondary-foreground: #1A1E1B;
+      --color-muted: #EFECE4;
+      --color-muted-foreground: #535B55;
+      --color-owed: #B84A0D;
+      --color-owed-foreground: #FFFFFF;
+      --color-destructive: #B42318;
+      --color-destructive-foreground: #FFFFFF;
+      --color-border: #D8D4C9;
+      --color-input: #878E87;
+      --color-disabled: #E7E3D9;
+      --color-disabled-foreground: #6B726D;
+      --color-ring: #1F5A3D;
+    }
+
+    @variant dark {
+      --color-background: #121614;
+      --color-foreground: #F0EFEA;
+      --color-card: #1B211E;
+      --color-card-foreground: #F0EFEA;
+      --color-primary: #4FA879;
+      --color-primary-foreground: #0E1B14;
+      --color-secondary: #252D29;
+      --color-secondary-foreground: #F0EFEA;
+      --color-muted: #1F2622;
+      --color-muted-foreground: #A6B0AA;
+      --color-owed: #F5934D;
+      --color-owed-foreground: #1F1208;
+      --color-destructive: #F06A5E;
+      --color-destructive-foreground: #1F0C0A;
+      --color-border: #2F3934;
+      --color-input: #66756D;
+      --color-disabled: #252D29;
+      --color-disabled-foreground: #8A948E;
+      --color-ring: #4FA879;
+    }
+  }
+}
