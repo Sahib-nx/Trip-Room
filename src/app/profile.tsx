@@ -29,6 +29,9 @@ import {
 import { profileQueryKeys, updateMyProfile } from '@/features/auth/profileApi';
 import { useMyPrivateDetails, useMyProfile } from '@/features/auth/useMyProfile';
 import { validateDisplayName, validateUpiId } from '@/features/auth/validation';
+import { getInstalledVersionInfo } from '@/features/updates/apkUpdater';
+import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
+import { useManualUpdateCheck } from '@/features/updates/UpdateManager';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { normalizeError } from '@/lib/errors';
@@ -43,9 +46,11 @@ const THEME_OPTIONS: readonly { value: ThemePreference; label: string }[] = [
 export default function ProfileScreen() {
   const { user, userId, isInitializing, signOut } = useAuth();
   const { preference, resolvedTheme, colors, setPreference } = useAppTheme();
+  const { checkNow, isChecking: isCheckingUpdate } = useManualUpdateCheck();
   const network = useNetworkStatus();
   const queryClient = useQueryClient();
   const router = useRouter();
+  const installedVersion = getInstalledVersionInfo();
 
   const profileQuery = useMyProfile(userId);
   const privateQuery = useMyPrivateDetails(userId);
@@ -64,9 +69,51 @@ export default function ProfileScreen() {
   const [isPickingPhoto, setIsPickingPhoto] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<{
+    tone: 'info' | 'primary' | 'owed' | 'destructive';
+    title: string;
+    message: string;
+  } | null>(null);
 
   const displayName = displayNameDraft ?? profileQuery.profile?.display_name ?? '';
   const upiId = upiIdDraft ?? privateQuery.data?.upi_id ?? '';
+  const hasUnsavedChanges =
+    displayNameDraft !== null ||
+    upiIdDraft !== null ||
+    pendingAvatar !== null ||
+    removeExistingAvatar;
+  useTrackUnsavedChanges('profile-form', hasUnsavedChanges);
+
+  async function handleManualUpdateCheck() {
+    if (isCheckingUpdate) return;
+    setUpdateCheckStatus(null);
+    const result = await checkNow();
+    if (result.status === 'up_to_date') {
+      setUpdateCheckStatus({
+        tone: 'primary',
+        title: 'Up to date',
+        message: `You are running the latest version (${result.installedVersion}, build ${result.installedVersionCode}).`,
+      });
+    } else if (result.status === 'update_available') {
+      setUpdateCheckStatus({
+        tone: 'owed',
+        title: result.forced ? 'Update required' : 'Update available',
+        message: `Trip Room ${result.manifest.tag} is available.`,
+      });
+    } else if (result.status === 'error') {
+      setUpdateCheckStatus({
+        tone: 'destructive',
+        title: 'Could not check for updates',
+        message: result.message,
+      });
+    } else if (result.status === 'skipped_platform') {
+      setUpdateCheckStatus({
+        tone: 'info',
+        title: 'Android only',
+        message: 'APK release checks run on Android builds.',
+      });
+    }
+  }
 
   if (!isInitializing && !userId) {
     return <Redirect href="/(auth)/sign-in" />;
@@ -321,6 +368,30 @@ export default function ProfileScreen() {
                   );
                 })}
               </View>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <Text variant="heading">App updates</Text>
+              <Text variant="muted">
+                Installed version {installedVersion.version} (build {installedVersion.versionCode}).
+              </Text>
+            </CardHeader>
+            <CardContent className="gap-3">
+              {updateCheckStatus ? (
+                <StatusBanner
+                  tone={updateCheckStatus.tone}
+                  title={updateCheckStatus.title}
+                  message={updateCheckStatus.message}
+                />
+              ) : null}
+              <Button
+                label={isCheckingUpdate ? 'Checking...' : 'Check for updates'}
+                variant="outline"
+                loading={isCheckingUpdate}
+                onPress={handleManualUpdateCheck}
+              />
             </CardContent>
           </Card>
 

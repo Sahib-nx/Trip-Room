@@ -1,0 +1,138 @@
+name: EAS OTA Update
+
+on:
+  push:
+    branches:
+      - release
+  workflow_dispatch:
+    inputs:
+      message:
+        description: 'Optional update message shown in EAS dashboard'
+        required: false
+        type: string
+      allow_fingerprint_mismatch:
+        description: 'Publish even if Android fingerprint differs from latest GitHub release update.json'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eas-update-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Type check, lint, contrast & tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx eslint .
+
+      - name: Verify Trail theme contrast
+        run: node scripts/verify-contrast.mjs
+
+      - name: Run unit tests
+        run: node --test scripts/phase0.test.mjs scripts/phase1.test.mjs scripts/phaseU2.test.mjs
+
+  publish-ota:
+    name: Publish EAS Update (production channel)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate required EAS & EXPO_PUBLIC_* secrets
+        run: |
+          missing=""
+          [ -z "$EXPO_TOKEN" ] && missing="$missing EXPO_TOKEN"
+          [ -z "$EXPO_PUBLIC_SUPABASE_URL" ] && missing="$missing EXPO_PUBLIC_SUPABASE_URL"
+          [ -z "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" ] && missing="$missing EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+          [ -z "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" ] && missing="$missing EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Secrets:$missing"
+            exit 1
+          fi
+          echo "All required EAS and EXPO_PUBLIC_* secrets are configured."
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check Android fingerprint against latest GitHub release
+        env:
+          ALLOW_MISMATCH: ${{ inputs.allow_fingerprint_mismatch || 'false' }}
+          REPO: ${{ github.repository }}
+        run: |
+          CURRENT_FP=$(npx expo-updates fingerprint:generate --platform android --workflow managed | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.hash) process.exit(1); process.stdout.write(d.hash);")
+          echo "Current branch Android fingerprint: $CURRENT_FP"
+
+          LATEST_MANIFEST_URL="https://github.com/${REPO}/releases/latest/download/update.json"
+          if ! curl -fsSL "$LATEST_MANIFEST_URL" -o /tmp/latest-update.json; then
+            echo "::warning::No latest release update.json found yet at $LATEST_MANIFEST_URL. Build a Phase U2 APK release first so fingerprint parity can be verified."
+            if [ "$ALLOW_MISMATCH" != "true" ]; then
+              echo "::error::Refusing to publish OTA before a baseline Phase U2 APK release exists (or rerun with allow_fingerprint_mismatch=true)."
+              exit 1
+            fi
+            exit 0
+          fi
+
+          RELEASE_FP=$(node -e "const d = JSON.parse(require('fs').readFileSync('/tmp/latest-update.json','utf8')); process.stdout.write(d.fingerprint || '');")
+          RELEASE_TAG=$(node -e "const d = JSON.parse(require('fs').readFileSync('/tmp/latest-update.json','utf8')); process.stdout.write(d.tag || '');")
+          echo "Latest release ($RELEASE_TAG) fingerprint: $RELEASE_FP"
+
+          if [ -z "$RELEASE_FP" ] || [ "$CURRENT_FP" != "$RELEASE_FP" ]; then
+            echo "::error::Fingerprint mismatch! Branch=$CURRENT_FP vs Release($RELEASE_TAG)=$RELEASE_FP. Native changes require a new APK release before publishing OTA."
+            if [ "$ALLOW_MISMATCH" != "true" ]; then
+              exit 1
+            fi
+            echo "::warning::Continuing because allow_fingerprint_mismatch=true."
+          else
+            echo "Fingerprint matches latest release ($RELEASE_TAG). Safe to publish OTA."
+          fi
+
+      - name: Publish EAS Update to production channel
+        env:
+          INPUT_MSG: ${{ inputs.message }}
+        run: |
+          MSG="$INPUT_MSG"
+          if [ -z "$MSG" ]; then
+            MSG=$(git log -1 --pretty=%s)
+          fi
+          npx eas-cli update --branch production --platform android --message "$MSG" --non-interactive

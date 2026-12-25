@@ -10,6 +10,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from '@/components/QueryProvider';
 import { NAV_THEME } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/features/auth/AuthProvider';
+import { UpdateGuardProvider } from '@/features/updates/UpdateGuardContext';
+import { UpdateManagerProvider } from '@/features/updates/UpdateManager';
 import { applySavedThemePreferenceSync, useAppTheme } from '@/hooks/useAppTheme';
 import { registerSupabaseAppStateRefresh } from '@/lib/supabase';
 
@@ -33,30 +35,34 @@ function AppShell() {
 
   return (
     <QueryProvider userId={userId}>
-      <ThemeProvider value={NAV_THEME[resolvedTheme]}>
-        <StatusBar style={isDark ? 'light' : 'dark'} />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.background },
-          }}
-        >
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(auth)/sign-in" />
-          <Stack.Screen name="(auth)/onboarding" />
-          <Stack.Screen
-            name="profile"
-            options={{
-              headerShown: true,
-              title: 'Profile',
-              headerStyle: { backgroundColor: colors.background },
-              headerTintColor: colors.foreground,
-              headerShadowVisible: false,
-            }}
-          />
-        </Stack>
-        <PortalHost />
-      </ThemeProvider>
+      <UpdateGuardProvider>
+        <UpdateManagerProvider>
+          <ThemeProvider value={NAV_THEME[resolvedTheme]}>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: colors.background },
+              }}
+            >
+              <Stack.Screen name="index" />
+              <Stack.Screen name="(auth)/sign-in" />
+              <Stack.Screen name="(auth)/onboarding" />
+              <Stack.Screen
+                name="profile"
+                options={{
+                  headerShown: true,
+                  title: 'Profile',
+                  headerStyle: { backgroundColor: colors.background },
+                  headerTintColor: colors.foreground,
+                  headerShadowVisible: false,
+                }}
+              />
+            </Stack>
+            <PortalHost />
+          </ThemeProvider>
+        </UpdateManagerProvider>
+      </UpdateGuardProvider>
     </QueryProvider>
   );
 }

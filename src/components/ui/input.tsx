@@ -1,6 +1,7 @@
-import { type ComponentRef, type Ref, useState } from 'react';
+import { type ComponentRef, type Ref, useEffect, useId, useState } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 
+import { useUpdateGuard } from '@/features/updates/UpdateGuardContext';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
 import { Text } from './text';
@@ -34,7 +35,14 @@ export function Input({
   ...props
 }: InputProps) {
   const { colors } = useAppTheme();
+  const { setTyping } = useUpdateGuard();
+  const inputId = useId();
   const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    setTyping(inputId, focused);
+    return () => setTyping(inputId, false);
+  }, [inputId, focused, setTyping]);
 
   return (
     <View className={cn('gap-1.5', containerClassName)}>

@@ -24,6 +24,7 @@ import {
   validateUpiId,
   validateUsername,
 } from '@/features/auth/validation';
+import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { normalizeError } from '@/lib/errors';
@@ -54,6 +55,11 @@ export default function OnboardingScreen() {
   const [isPickingPhoto, setIsPickingPhoto] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const isDirty = Boolean(
+    username.trim() || upiId.trim() || pendingAvatar || displayName !== initialName
+  );
+  useTrackUnsavedChanges('onboarding-form', isDirty);
 
   if (!isInitializing && !userId) {
     return <Redirect href="/(auth)/sign-in" />;

@@ -1,0 +1,2 @@
+# Optional: set a SemVer version (e.g. 1.2.0) to force older APKs to update
+# on the next release. Leave blank for no forced minimum version.

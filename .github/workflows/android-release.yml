@@ -14,6 +14,10 @@ on:
         description: 'Optional prerelease tag (e.g. v0.1.0-pre.1). Leave blank to auto-generate.'
         required: false
         type: string
+      min_supported_version:
+        description: 'Optional minimum supported SemVer (e.g. 1.0.0) to force older APKs to update.'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -50,7 +54,7 @@ jobs:
         run: node scripts/verify-contrast.mjs
 
       - name: Run unit tests
-        run: node --test scripts/phase0.test.mjs scripts/phase1.test.mjs
+        run: node --test scripts/phase0.test.mjs scripts/phase1.test.mjs scripts/phaseU2.test.mjs
 
   build-and-release:
     name: Build signed APKs & publish release
@@ -68,32 +72,41 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Validate required signing secrets
+      - name: Validate required signing & public env secrets
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SUPA_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPA_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          GOOGLE_WEB_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
         run: |
           missing=""
           [ -z "$KEYSTORE_B64" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
           [ -z "$KEYSTORE_PASS" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
           [ -z "$KEY_ALIAS" ] && missing="$missing ANDROID_KEY_ALIAS"
           [ -z "$KEY_PASS" ] && missing="$missing ANDROID_KEY_PASSWORD"
+          [ -z "$SUPA_URL" ] && missing="$missing EXPO_PUBLIC_SUPABASE_URL"
+          [ -z "$SUPA_KEY" ] && missing="$missing EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+          [ -z "$GOOGLE_WEB_ID" ] && missing="$missing EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"
           if [ -n "$missing" ]; then
             echo "::error::Missing required GitHub Secrets:$missing"
             exit 1
           fi
-          echo "All required Android signing secrets are configured."
+          echo "All required signing and EXPO_PUBLIC_* secrets are configured."
 
-      - name: Determine release tag and stability
+      - name: Determine release tag, stability & minSupportedVersion
         id: meta
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_MIN_VER: ${{ inputs.min_supported_version }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
+          APP_VER=$(node -p "require('./package.json').version")
+
           if [ "$EVENT_NAME" = "push" ]; then
             RELEASE_TAG="$REF_NAME"
             IS_PRERELEASE="false"
@@ -103,7 +116,6 @@ jobs:
             if [ -n "$INPUT_TAG" ]; then
               RELEASE_TAG="$INPUT_TAG"
             else
-              APP_VER=$(node -p "require('./package.json').version")
               RELEASE_TAG="v${APP_VER}-pre.${RUN_NUMBER}"
             fi
           fi
@@ -113,14 +125,21 @@ jobs:
             exit 1
           fi
 
+          MIN_VER="$INPUT_MIN_VER"
+          if [ -z "$MIN_VER" ] && [ -f min-supported-version.txt ]; then
+            MIN_VER=$(grep -v '^#' min-supported-version.txt | tr -d '\r\n ' | head -n 1 || true)
+          fi
+
           ARMV7_CODE=$(( RUN_NUMBER * 10 + 1 ))
           ARM64_CODE=$(( RUN_NUMBER * 10 + 2 ))
 
+          echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "min_supported_version=$MIN_VER" >> "$GITHUB_OUTPUT"
           echo "armv7_code=$ARMV7_CODE" >> "$GITHUB_OUTPUT"
           echo "arm64_code=$ARM64_CODE" >> "$GITHUB_OUTPUT"
-          echo "Release tag: $RELEASE_TAG (prerelease=$IS_PRERELEASE, armeabi-v7a=$ARMV7_CODE, arm64-v8a=$ARM64_CODE)"
+          echo "Release tag: $RELEASE_TAG (prerelease=$IS_PRERELEASE, armeabi-v7a=$ARMV7_CODE, arm64-v8a=$ARM64_CODE, minSupportedVersion=${MIN_VER:-none})"
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v7
@@ -139,6 +158,13 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Generate Android fingerprint
+        id: fp
+        run: |
+          FP_HASH=$(npx expo-updates fingerprint:generate --platform android --workflow managed | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.hash) process.exit(1); process.stdout.write(d.hash);")
+          echo "hash=$FP_HASH" >> "$GITHUB_OUTPUT"
+          echo "Android runtime fingerprint: $FP_HASH"
 
       - name: Generate Android native project (Expo prebuild)
         run: npx expo prebuild --platform android --no-install --clean
@@ -163,12 +189,18 @@ jobs:
           ANDROID_VERSION_CODE: ${{ env.BASE_VERSION_CODE }}
         run: ./gradlew assembleRelease --no-daemon --build-cache --parallel -PtriproomVersionCode="$BASE_VERSION_CODE"
 
-      - name: Package, verify signatures & versionCodes, and compute SHA-256
+      - name: Package, verify signatures, channel & versionCodes, checksums & update.json
         id: pkg
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          APP_VER: ${{ steps.meta.outputs.app_version }}
+          MIN_VER: ${{ steps.meta.outputs.min_supported_version }}
+          FP_HASH: ${{ steps.fp.outputs.hash }}
           EXPECTED_ARMV7: ${{ steps.meta.outputs.armv7_code }}
           EXPECTED_ARM64: ${{ steps.meta.outputs.arm64_code }}
+          REPO: ${{ github.repository }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           OUT_DIR="$RUNNER_TEMP/release-assets"
           mkdir -p "$OUT_DIR"
@@ -199,6 +231,14 @@ jobs:
             fi
           done
 
+          # Verify expo-channel-name: production is embedded in the APK manifest.
+          MANIFEST_XML=$("$AAPT2" dump xmltree "$OUT_DIR/$ARM64_APK" --file AndroidManifest.xml)
+          if ! echo "$MANIFEST_XML" | grep -q "expo-channel-name" || ! echo "$MANIFEST_XML" | grep -q "production"; then
+            echo "::error::APK manifest is missing expo-channel-name=production request header!"
+            exit 1
+          fi
+          echo "Verified expo-channel-name=production in built APK manifest."
+
           ACTUAL_ARM64=$("$AAPT2" dump badging "$OUT_DIR/$ARM64_APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
           ACTUAL_ARMV7=$("$AAPT2" dump badging "$OUT_DIR/$ARMV7_APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
 
@@ -212,6 +252,57 @@ jobs:
             sha256sum "$ARM64_APK" "$ARMV7_APK" > SHA256SUMS.txt
           )
           cat "$OUT_DIR/SHA256SUMS.txt"
+
+          ARM64_SHA=$(sha256sum "$OUT_DIR/$ARM64_APK" | awk '{print $1}')
+          ARMV7_SHA=$(sha256sum "$OUT_DIR/$ARMV7_APK" | awk '{print $1}')
+          ARM64_SIZE=$(stat -c%s "$OUT_DIR/$ARM64_APK")
+          ARMV7_SIZE=$(stat -c%s "$OUT_DIR/$ARMV7_APK")
+          RELEASE_TYPE=$([ "$IS_PRERELEASE" = "true" ] && echo "Prerelease (manual run)" || echo "Stable release (version tag)")
+
+          NOTES_TEXT="Trip Room ${RELEASE_TAG} (${RELEASE_TYPE}). Android runtime fingerprint: ${FP_HASH}."
+
+          OUT_DIR="$OUT_DIR" \
+          ARM64_APK="$ARM64_APK" ARMV7_APK="$ARMV7_APK" \
+          ARM64_SHA="$ARM64_SHA" ARMV7_SHA="$ARMV7_SHA" \
+          ARM64_SIZE="$ARM64_SIZE" ARMV7_SIZE="$ARMV7_SIZE" \
+          ARM64_CODE="$ACTUAL_ARM64" ARMV7_CODE="$ACTUAL_ARMV7" \
+          NOTES_TEXT="$NOTES_TEXT" \
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const e = process.env;
+            const base = `https://github.com/${e.REPO}/releases/download/${e.RELEASE_TAG}`;
+            const manifest = {
+              tag: e.RELEASE_TAG,
+              version: e.APP_VER,
+              minSupportedVersion: e.MIN_VER || null,
+              fingerprint: e.FP_HASH || null,
+              notes: e.NOTES_TEXT,
+              releaseUrl: `https://github.com/${e.REPO}/releases/tag/${e.RELEASE_TAG}`,
+              commit: e.COMMIT_SHA,
+              assets: {
+                "arm64-v8a": {
+                  abi: "arm64-v8a",
+                  fileName: e.ARM64_APK,
+                  url: `${base}/${e.ARM64_APK}`,
+                  versionCode: Number(e.ARM64_CODE),
+                  sizeBytes: Number(e.ARM64_SIZE),
+                  sha256: e.ARM64_SHA,
+                },
+                "armeabi-v7a": {
+                  abi: "armeabi-v7a",
+                  fileName: e.ARMV7_APK,
+                  url: `${base}/${e.ARMV7_APK}`,
+                  versionCode: Number(e.ARMV7_CODE),
+                  sizeBytes: Number(e.ARMV7_SIZE),
+                  sha256: e.ARMV7_SHA,
+                },
+              },
+            };
+            fs.writeFileSync(path.join(e.OUT_DIR, "update.json"), JSON.stringify(manifest, null, 2));
+          '
+          cat "$OUT_DIR/update.json"
+
           echo "out_dir=$OUT_DIR" >> "$GITHUB_OUTPUT"
           echo "arm64_apk=$ARM64_APK" >> "$GITHUB_OUTPUT"
           echo "armv7_apk=$ARMV7_APK" >> "$GITHUB_OUTPUT"
@@ -226,6 +317,8 @@ jobs:
           ARMV7_APK: ${{ steps.pkg.outputs.armv7_apk }}
           ARM64_CODE: ${{ steps.meta.outputs.arm64_code }}
           ARMV7_CODE: ${{ steps.meta.outputs.armv7_code }}
+          FP_HASH: ${{ steps.fp.outputs.hash }}
+          MIN_VER: ${{ steps.meta.outputs.min_supported_version }}
         run: |
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           cat > "$NOTES_FILE" <<EOF
@@ -234,6 +327,10 @@ jobs:
           - **arm64-v8a APK:** \`${ARM64_APK}\` (\`versionCode ${ARM64_CODE}\`) — most modern Android phones
           - **armeabi-v7a APK:** \`${ARMV7_APK}\` (\`versionCode ${ARMV7_CODE}\`) — older 32-bit Android phones
           - **Checksums:** \`SHA256SUMS.txt\` (SHA-256)
+          - **Update metadata:** \`update.json\`
+          - **Android fingerprint:** \`${FP_HASH}\`
+          - **EAS channel:** \`production\`
+          - **Min supported version:** \`${MIN_VER:-none}\`
           - **Commit:** \`${{ github.sha }}\`
           - **Type:** $([ "$IS_PRERELEASE" = "true" ] && echo "Prerelease (manual run)" || echo "Stable release (version tag)")
           EOF
@@ -247,6 +344,7 @@ jobs:
             "$OUT_DIR/$ARM64_APK" \
             "$OUT_DIR/$ARMV7_APK" \
             "$OUT_DIR/SHA256SUMS.txt" \
+            "$OUT_DIR/update.json" \
             --title "Trip Room $RELEASE_TAG" \
             --notes-file "$NOTES_FILE" \
             --target "${{ github.sha }}" \

@@ -139,3 +139,13 @@ Apply these principles consistently:
 - **`versionCode` formula:** `github.run_number * 10 + 1` (`armeabi-v7a`) and `github.run_number * 10 + 2` (`arm64-v8a`).
 - **Release stability:** Version tags (`v*.*.*`) publish **stable** releases; manual runs (`workflow_dispatch`) always publish **prereleases**.
 - **Signing security:** Never commit `.jks`, `.keystore`, `key.properties`, or signing passwords. Never print secrets in CI logs. Keystore is decoded outside the repo and removed in an `if: always()` cleanup step.
+
+
+## Phase U2 Update & Backwards-Compatibility Rules
+
+- **OTA updates (`expo-updates` + EAS Update):** `runtimeVersion` uses `{ "policy": "fingerprint" }`. APKs are built with Gradle (not EAS Build), so the channel is hardcoded in `app.json` under `updates.requestHeaders["expo-channel-name"] = "production"` and verified inside the built APK manifest in CI.
+- **OTA restart safety:** Background downloads show a bottom sheet with **Restart to update**. Never restart automatically while the user is typing or has unsaved work.
+- **Fingerprint parity:** `android-release.yml` records the exact Android fingerprint in `update.json`; `eas-update.yml` compares against the latest published release fingerprint before publishing.
+- **APK updates:** Check GitHub Releases `update.json` at most once every 6 hours on app open (silent offline failure). Manual **Check for updates** bypasses the 6-hour limit and always shows a result. Verify SHA-256 on a native background thread before launching Android's package installer. Forced updates (`minSupportedVersion`) must still show **Retry** on download failure and must never delete unsynced user data.
+- **Shared public env vars:** Both `android-release.yml` and `eas-update.yml` must receive the exact same `EXPO_PUBLIC_*` secrets and fail fast if any is missing.
+- **Database backwards compatibility (expand-then-contract):** Always keep database migrations compatible with older app versions still in the field. Add new nullable columns (or columns with defaults) first; never drop, rename, or tighten existing columns to `NOT NULL` without a default until older builds are forced out via `minSupportedVersion`.

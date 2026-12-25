@@ -17,6 +17,9 @@
       "package": "io.github.sahibnx.triproom",
       "versionCode": 1,
       "backgroundColor": "#F7F5F0",
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#F7F5F0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -46,9 +49,31 @@
       "./plugins/withReleaseAndroidConfig.js",
       "@react-native-google-signin/google-signin"
     ],
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/6c4b28d6-6b20-4f0e-894f-5ac6ae3e4a3c",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    },
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "6c4b28d6-6b20-4f0e-894f-5ac6ae3e4a3c"
+      }
+    },
+    "owner": "sahibbb123"
   }
 }
