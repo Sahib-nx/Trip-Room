@@ -106,7 +106,7 @@ function withReleaseAndroidConfig(config) {
     }
     buildTypesAndAfter = buildTypesAndAfter.replace(
       releaseBlockRegex,
-      '$1signingConfig (triproomHasReleaseSigning || triproomRequireReleaseSigning) ? signingConfigs.release : signingConfigs.debug'
+      '$1signingConfig = (triproomHasReleaseSigning || triproomRequireReleaseSigning) ? signingConfigs.release : signingConfigs.debug'
     );
     contents = beforeBuildTypes + buildTypesAndAfter;
 
