@@ -15,7 +15,8 @@ import {
   type InviteExpiryHours,
 } from './validation';
 
-const TRIP_COLUMNS = 'id, name, trip_type, start_date, end_date, created_by, created_at, updated_at';
+const TRIP_COLUMNS =
+  'id, name, trip_type, start_date, end_date, created_by, ended_at, ended_by, created_at, updated_at';
 const INVITE_LINK_COLUMNS = 'trip_id, token, short_code, expires_at, created_by, updated_at';
 
 export interface MyTripListItem extends TripRow {
@@ -587,6 +588,24 @@ export async function removeTripMember(input: {
   const obj = data as Record<string, unknown> | null;
   if (!obj || obj.ok !== true || !obj.invite_link) {
     const code = String(obj?.error_code ?? '');
+    if (code === 'PENDING_SETTLEMENTS') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'Cannot remove this member while they have a pending payment awaiting confirmation.',
+        retryable: false,
+      });
+    }
+    if (code === 'NON_ZERO_BALANCE') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'Cannot remove this member until their balance is settled to ₹0.00.',
+        retryable: false,
+      });
+    }
     if (code === 'HAS_FINANCE_RECORDS') {
       throw new AppError({
         kind: 'http',
@@ -658,11 +677,38 @@ export async function leaveTrip(input: {
         retryable: false,
       });
     }
+    if (code === 'PENDING_SETTLEMENTS') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'Confirm, reject, or cancel your pending payments before leaving this trip.',
+        retryable: false,
+      });
+    }
     if (code === 'NON_ZERO_BALANCE') {
       throw new AppError({
         kind: 'http',
         status: 409,
-        userMessage: 'Settle your balance to ₹0 before leaving this trip.',
+        userMessage: 'Settle your balance to ₹0.00 before leaving this trip.',
+        retryable: false,
+      });
+    }
+    if (code === 'PENDING_SETTLEMENTS') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'Cannot remove this member while they have a pending payment awaiting confirmation.',
+        retryable: false,
+      });
+    }
+    if (code === 'NON_ZERO_BALANCE') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'Cannot remove this member until their balance is settled to ₹0.00.',
         retryable: false,
       });
     }

@@ -19,7 +19,13 @@ export type ClaimChecklistResult =
   | { ok: true; item: ChecklistItemRow }
   | {
       ok: false;
-      errorCode: 'ALREADY_CLAIMED' | 'NOT_TRIP_MEMBER' | 'DELETED' | 'NOT_FOUND' | 'NOT_AUTHENTICATED';
+      errorCode:
+        | 'ALREADY_CLAIMED'
+        | 'NOT_TRIP_MEMBER'
+        | 'TRIP_ENDED'
+        | 'DELETED'
+        | 'NOT_FOUND'
+        | 'NOT_AUTHENTICATED';
       claimedByName?: string;
       message: string;
     };
@@ -90,6 +96,15 @@ export async function createChecklistItem(input: {
     .single();
 
   if (error) {
+    if (error.message?.includes('TRIP_ENDED')) {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage: 'This trip has ended. Ask an admin to reopen it before adding items.',
+        retryable: false,
+        cause: error,
+      });
+    }
     if (error.message?.includes('ASSIGNEE_NOT_TRIP_MEMBER')) {
       throw new AppError({
         kind: 'http',
@@ -132,6 +147,15 @@ export async function updateChecklistItem(input: {
     .single();
 
   if (error) {
+    if (error.message?.includes('TRIP_ENDED')) {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage: 'This trip has ended. Ask an admin to reopen it before editing items.',
+        retryable: false,
+        cause: error,
+      });
+    }
     if (error.message?.includes('ASSIGNEE_NOT_TRIP_MEMBER')) {
       throw new AppError({
         kind: 'http',
@@ -179,6 +203,13 @@ export async function claimChecklistItem(input: {
       message: `Already claimed by ${claimer}.`,
     };
   }
+  if (code === 'TRIP_ENDED') {
+    return {
+      ok: false,
+      errorCode: 'TRIP_ENDED',
+      message: 'This trip has ended. Ask an admin to reopen it to claim items.',
+    };
+  }
   if (code === 'NOT_TRIP_MEMBER') {
     return {
       ok: false,
@@ -216,7 +247,18 @@ export async function softDeleteChecklistItem(input: {
     .from('checklist_items')
     .update({ deleted_at: new Date().toISOString() })
     .eq('id', input.itemId);
-  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+  if (error) {
+    if (error.message?.includes('TRIP_ENDED')) {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage: 'This trip has ended. Ask an admin to reopen it before deleting items.',
+        retryable: false,
+        cause: error,
+      });
+    }
+    throw normalizeError(error, { isOffline: input.isOffline });
+  }
 }
 
 export async function restoreChecklistItem(input: {
@@ -237,7 +279,18 @@ export async function restoreChecklistItem(input: {
     .eq('id', input.itemId)
     .select(ITEM_COLUMNS)
     .single();
-  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+  if (error) {
+    if (error.message?.includes('TRIP_ENDED')) {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage: 'This trip has ended. Ask an admin to reopen it before restoring items.',
+        retryable: false,
+        cause: error,
+      });
+    }
+    throw normalizeError(error, { isOffline: input.isOffline });
+  }
   return data;
 }
 

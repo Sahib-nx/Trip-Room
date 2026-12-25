@@ -162,13 +162,22 @@ export default function TripsHomeScreen() {
               {formatTripType(item.trip_type)} · {formatDateRange(item.start_date, item.end_date)}
             </Text>
           </View>
-          {item.myRole === 'admin' ? (
-            <View className="rounded-md bg-secondary px-2.5 py-1">
-              <Text variant="mono" className="text-secondary-foreground">
-                ADMIN
-              </Text>
-            </View>
-          ) : null}
+          <View className="flex-row items-center gap-1.5">
+            {item.ended_at ? (
+              <View className="rounded-md border border-border bg-background px-2 py-1">
+                <Text variant="mono" className="text-muted-foreground">
+                  ENDED
+                </Text>
+              </View>
+            ) : null}
+            {item.myRole === 'admin' ? (
+              <View className="rounded-md bg-secondary px-2.5 py-1">
+                <Text variant="mono" className="text-secondary-foreground">
+                  ADMIN
+                </Text>
+              </View>
+            ) : null}
+          </View>
         </View>
       </Pressable>
     );

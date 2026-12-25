@@ -27,6 +27,7 @@ export interface ExpensesTabProps {
   userId: string | null;
   members: TripMemberView[];
   isOffline: boolean;
+  isEnded?: boolean;
   addExpenseOpen: boolean;
   addKittyOpen: boolean;
   onCloseAddExpense: () => void;
@@ -56,6 +57,7 @@ export function ExpensesTab({
   userId,
   members,
   isOffline,
+  isEnded = false,
   addExpenseOpen,
   addKittyOpen,
   onCloseAddExpense,
@@ -191,9 +193,12 @@ export function ExpensesTab({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${exp.title}, ${formatPaise(exp.amount_paise)}, paid by ${payerText}`}
-          onPress={() => setEditingExpense(exp)}
-          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-          style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+          disabled={isEnded}
+          onPress={isEnded ? undefined : () => setEditingExpense(exp)}
+          android_ripple={
+            !isEnded && Platform.OS === 'android' ? { color: colors.secondary } : undefined
+          }
+          style={({ pressed }) => [pressed && !isEnded && { opacity: 0.85 }]}
           className="border-b border-border bg-card px-4 py-3.5"
         >
           <View className="flex-row items-start justify-between gap-3">
@@ -230,9 +235,12 @@ export function ExpensesTab({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Kitty deposit ${formatPaise(k.amount_paise)} from ${memberName(k.contributor_id)} held by ${memberName(k.holder_id)}`}
-        onPress={() => setEditingKitty(k)}
-        android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-        style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+        disabled={isEnded}
+        onPress={isEnded ? undefined : () => setEditingKitty(k)}
+        android_ripple={
+          !isEnded && Platform.OS === 'android' ? { color: colors.secondary } : undefined
+        }
+        style={({ pressed }) => [pressed && !isEnded && { opacity: 0.85 }]}
         className="border-b border-border bg-card px-4 py-3.5"
       >
         <View className="flex-row items-start justify-between gap-3">
@@ -361,6 +369,14 @@ export function ExpensesTab({
               })}
             </View>
 
+            {isEnded ? (
+              <StatusBanner
+                tone="info"
+                title="Trip has ended"
+                message="Expenses and kitty entries are read-only. You can still settle balances in the Balances tab."
+              />
+            ) : null}
+
             {isOffline ? (
               <StatusBanner
                 tone="owed"
@@ -405,9 +421,11 @@ export function ExpensesTab({
                   Add your first expense or record advance cash into the shared kitty.
                 </Text>
               </CardHeader>
-              <CardContent>
-                <Button label="+ Add first expense" onPress={onOpenAddExpense} />
-              </CardContent>
+              {!isEnded ? (
+                <CardContent>
+                  <Button label="+ Add first expense" onPress={onOpenAddExpense} />
+                </CardContent>
+              ) : null}
             </Card>
           )
         }

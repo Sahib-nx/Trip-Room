@@ -48,6 +48,14 @@ function describeSnapshot(
     return `${title} · ${amount} · Paid by ${payer} · ${date} · ${mode}${splitSummary ? ` (${splitSummary})` : ''}`;
   }
 
+  if (entityType === 'settlement') {
+    const fromName = String(obj.from_user_name ?? 'Member');
+    const toName = String(obj.to_user_name ?? 'Member');
+    const status = typeof obj.status === 'string' ? obj.status : '';
+    const note = typeof obj.note === 'string' && obj.note ? ` · "${obj.note}"` : '';
+    return `${amount} from ${fromName} → ${toName}${status ? ` (${status})` : ''}${note}`;
+  }
+
   const contributor = String(obj.contributor_name ?? 'Member');
   const holder = String(obj.holder_name ?? 'Member');
   const date = typeof obj.contribution_date === 'string' ? obj.contribution_date : '';
@@ -59,6 +67,9 @@ function actionLabel(action: FinanceHistoryRow['action']): string {
   if (action === 'created') return 'Added';
   if (action === 'updated') return 'Edited';
   if (action === 'deleted') return 'Deleted';
+  if (action === 'confirmed') return 'Confirmed';
+  if (action === 'rejected') return 'Marked not received';
+  if (action === 'cancelled') return 'Cancelled';
   return 'Restored';
 }
 

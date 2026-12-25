@@ -177,6 +177,8 @@ export async function fetchFinanceHistory(
 
 function mapRpcErrorMessage(code: string): string {
   switch (code) {
+    case 'TRIP_ENDED':
+      return 'This trip has ended. Ask an admin to reopen it before changing expenses or kitty entries.';
     case 'NOT_TRIP_MEMBER':
       return 'You are no longer a member of this trip.';
     case 'PAYER_NOT_IN_TRIP':

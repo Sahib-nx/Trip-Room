@@ -32,6 +32,7 @@ export interface ChecklistTabProps {
   userId: string | null;
   members: TripMemberView[];
   isOffline: boolean;
+  isEnded?: boolean;
   addModalOpen: boolean;
   onCloseAddModal: () => void;
   onOpenAddModal: () => void;
@@ -48,6 +49,7 @@ export function ChecklistTab({
   userId,
   members,
   isOffline,
+  isEnded = false,
   addModalOpen,
   onCloseAddModal,
   onOpenAddModal,
@@ -172,9 +174,12 @@ export function ChecklistTab({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${item.name}, quantity ${item.quantity}, ${formatChecklistStatus(item.status)}${assigneeLabel ? `, assigned to ${assigneeLabel}` : ', unassigned'}`}
-        onPress={() => setEditingItem(item)}
-        android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-        style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+        disabled={isEnded}
+        onPress={isEnded ? undefined : () => setEditingItem(item)}
+        android_ripple={
+          !isEnded && Platform.OS === 'android' ? { color: colors.secondary } : undefined
+        }
+        style={({ pressed }) => [pressed && !isEnded && { opacity: 0.85 }]}
         className="border-b border-border bg-card px-4 py-3.5"
       >
         <View className="flex-row items-center gap-3">
@@ -203,7 +208,7 @@ export function ChecklistTab({
             </View>
           </View>
 
-          {isUnassigned ? (
+          {isUnassigned && !isEnded ? (
             <Button
               label="I'll bring it"
               loading={claimingId === item.id}
@@ -275,6 +280,14 @@ export function ChecklistTab({
               })}
             </View>
 
+            {isEnded ? (
+              <StatusBanner
+                tone="info"
+                title="Trip has ended"
+                message="The checklist is read-only. Ask a trip admin to reopen the trip to make changes."
+              />
+            ) : null}
+
             {isOffline ? (
               <StatusBanner
                 tone="owed"
@@ -329,7 +342,7 @@ export function ChecklistTab({
                       : 'Great — every item on the list has someone bringing it.'}
                 </Text>
               </CardHeader>
-              {filter === 'all' ? (
+              {filter === 'all' && !isEnded ? (
                 <CardContent>
                   <Button label="+ Add first item" onPress={onOpenAddModal} />
                 </CardContent>

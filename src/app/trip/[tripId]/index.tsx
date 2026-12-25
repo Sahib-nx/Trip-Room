@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { BalancesTab } from '@/features/balances/BalancesTab';
 import { ChecklistTab } from '@/features/checklist/ChecklistTab';
 import { ExpensesTab } from '@/features/expenses/ExpensesTab';
 import { useTripDetail, useTripMembers } from '@/features/trips/useTrips';
@@ -49,6 +50,10 @@ export default function TripDetailScreen() {
   const trip = tripQuery.data ?? null;
   const members = membersQuery.data ?? [];
   const memberCount = members.length;
+  const isEnded = Boolean(trip?.ended_at);
+  const isAdmin = Boolean(
+    userId && members.some((m) => m.user_id === userId && m.role === 'admin')
+  );
 
   function openMembers() {
     if (!tripId) return;
@@ -89,6 +94,7 @@ export default function TripDetailScreen() {
           {trip ? (
             <Text variant="muted" numberOfLines={1}>
               {formatTripType(trip.trip_type)} · {formatDateRange(trip.start_date, trip.end_date)}
+              {isEnded ? ' · Ended' : ''}
             </Text>
           ) : null}
         </View>
@@ -147,6 +153,7 @@ export default function TripDetailScreen() {
           userId={userId}
           members={members}
           isOffline={network.isOffline}
+          isEnded={isEnded}
           addModalOpen={addChecklistOpen}
           onOpenAddModal={() => setAddChecklistOpen(true)}
           onCloseAddModal={() => setAddChecklistOpen(false)}
@@ -157,11 +164,20 @@ export default function TripDetailScreen() {
           userId={userId}
           members={members}
           isOffline={network.isOffline}
+          isEnded={isEnded}
           addExpenseOpen={addExpenseOpen}
           addKittyOpen={addKittyOpen}
           onOpenAddExpense={() => setAddExpenseOpen(true)}
           onCloseAddExpense={() => setAddExpenseOpen(false)}
           onCloseAddKitty={() => setAddKittyOpen(false)}
+        />
+      ) : trip && activeTab === 'balances' ? (
+        <BalancesTab
+          trip={trip}
+          userId={userId}
+          members={members}
+          isAdmin={isAdmin}
+          isOffline={network.isOffline}
         />
       ) : (
         <ScrollView
@@ -175,22 +191,18 @@ export default function TripDetailScreen() {
               message="Showing cached trip details. Reconnect to sync updates."
             />
           ) : null}
-
-          {trip && activeTab === 'balances' ? (
+          {tripQuery.isLoading ? (
             <Card>
               <CardHeader>
-                <Text variant="heading">Balances</Text>
-                <Text variant="muted">
-                  Net balances and UPI settlements arrive in Phase 5. Tap Members above to view shared UPI IDs.
-                </Text>
+                <Text variant="heading">Loading trip...</Text>
               </CardHeader>
             </Card>
           ) : null}
         </ScrollView>
       )}
 
-      {/* One clearly labelled + Add button */}
-      {trip ? (
+      {/* One clearly labelled + Add button (hidden when trip has ended) */}
+      {trip && !isEnded ? (
         <View
           style={{ paddingBottom: Math.max(insets.bottom, 12) }}
           className="border-t border-border bg-card px-4 pt-3"

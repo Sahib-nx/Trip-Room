@@ -1,0 +1,1040 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  Share,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { StatusBanner } from '@/components/StatusBanner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Text } from '@/components/ui/text';
+import { generateClientRequestId } from '@/features/expenses/expensesApi';
+import {
+  computeTripFinanceSummary,
+  formatPaise,
+  paiseToInputString,
+  parseRupeesToPaise,
+} from '@/features/expenses/money';
+import { useTripExpenses, useTripKittyContributions } from '@/features/expenses/useExpenses';
+import { useExpensesRealtime } from '@/features/expenses/useExpensesRealtime';
+import { tripQueryKeys, type TripMemberView } from '@/features/trips/tripsApi';
+import { formatDateRange, formatTripType } from '@/features/trips/validation';
+import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { normalizeError } from '@/lib/errors';
+import { cn } from '@/lib/utils';
+import type { SettlementRow, TripRow } from '@/types/database';
+import {
+  applyPendingSettlementCoverage,
+  buildTripSummaryText,
+  computeNetBalances,
+  orderTransfersForUser,
+  simplifyBalances,
+  toOrderedMemberBalances,
+  type CoveredTransfer,
+} from './balances';
+import {
+  cancelSettlement,
+  endTrip,
+  recordSettlementPayment,
+  recordSettlementReceived,
+  reopenTrip,
+  respondToSettlement,
+  settlementQueryKeys,
+} from './settlementsApi';
+import { useTripSettlements } from './useSettlements';
+import { useSettlementsRealtime } from './useSettlementsRealtime';
+
+export interface BalancesTabProps {
+  trip: TripRow;
+  userId: string | null;
+  members: TripMemberView[];
+  isAdmin: boolean;
+  isOffline: boolean;
+}
+
+type PaymentSheetTarget =
+  | { mode: 'pay'; transfer: CoveredTransfer }
+  | { mode: 'receive_cash'; transfer: CoveredTransfer };
+
+const STATUS_BADGE_MAP: Record<
+  SettlementRow['status'],
+  { label: string; bg: string; fg: string }
+> = {
+  pending: { label: 'PENDING', bg: 'bg-owed', fg: 'text-owed-foreground' },
+  confirmed: { label: 'CONFIRMED', bg: 'bg-primary', fg: 'text-primary-foreground' },
+  rejected: { label: 'NOT RECEIVED', bg: 'bg-destructive', fg: 'text-destructive-foreground' },
+  cancelled: { label: 'CANCELLED', bg: 'bg-secondary', fg: 'text-secondary-foreground' },
+};
+
+export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: BalancesTabProps) {
+  const { colors } = useAppTheme();
+  const queryClient = useQueryClient();
+
+  useExpensesRealtime(trip.id);
+  useSettlementsRealtime(trip.id);
+
+  const expensesQuery = useTripExpenses(trip.id);
+  const kittyQuery = useTripKittyContributions(trip.id);
+  const settlementsQuery = useTripSettlements(trip.id);
+
+  const [copiedUserId, setCopiedUserId] = useState<string | null>(null);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+  const [bannerInfo, setBannerInfo] = useState<string | null>(null);
+  const [busySettlementId, setBusySettlementId] = useState<string | null>(null);
+  const [confirmCancelTarget, setConfirmCancelTarget] = useState<SettlementRow | null>(null);
+  const [paymentSheet, setPaymentSheet] = useState<PaymentSheetTarget | null>(null);
+  const [tripStateModal, setTripStateModal] = useState<'end' | 'reopen' | null>(null);
+  const [isChangingTripState, setIsChangingTripState] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const memberMap = useMemo(() => {
+    const map = new Map<string, TripMemberView>();
+    for (const m of members) {
+      map.set(m.user_id, m);
+    }
+    return map;
+  }, [members]);
+
+  const getDisplayName = useMemo(
+    () => (id: string) => {
+      if (id === userId) return 'You';
+      return memberMap.get(id)?.display_name ?? 'Member';
+    },
+    [memberMap, userId]
+  );
+
+  const getPlainName = useMemo(
+    () => (id: string) => memberMap.get(id)?.display_name ?? 'Member',
+    [memberMap]
+  );
+
+  const expenses = useMemo(() => expensesQuery.data ?? [], [expensesQuery.data]);
+  const kittyRows = useMemo(() => kittyQuery.data ?? [], [kittyQuery.data]);
+  const settlements = useMemo(() => settlementsQuery.data ?? [], [settlementsQuery.data]);
+
+  const financeSummary = useMemo(
+    () => computeTripFinanceSummary(expenses, kittyRows, userId),
+    [expenses, kittyRows, userId]
+  );
+
+  const balancesMap = useMemo(
+    () =>
+      computeNetBalances({
+        memberIds: members.map((m) => m.user_id),
+        expenses,
+        kittyContributions: kittyRows,
+        settlements,
+      }),
+    [members, expenses, kittyRows, settlements]
+  );
+
+  const orderedBalances = useMemo(
+    () => toOrderedMemberBalances(balancesMap, userId),
+    [balancesMap, userId]
+  );
+
+  const coveredTransfers = useMemo(() => {
+    const raw = simplifyBalances(balancesMap);
+    const ordered = orderTransfersForUser(raw, userId);
+    return applyPendingSettlementCoverage(ordered, settlements);
+  }, [balancesMap, settlements, userId]);
+
+  const pendingSettlements = useMemo(
+    () => settlements.filter((s) => s.status === 'pending'),
+    [settlements]
+  );
+
+  const pastSettlements = useMemo(
+    () => settlements.filter((s) => s.status !== 'pending'),
+    [settlements]
+  );
+
+  const myNetBalance = userId ? balancesMap[userId] ?? 0 : 0;
+  const isEnded = Boolean(trip.ended_at);
+  const isLoadingInitial =
+    (expensesQuery.isLoading || kittyQuery.isLoading || settlementsQuery.isLoading) &&
+    expenses.length === 0 &&
+    kittyRows.length === 0 &&
+    settlements.length === 0;
+  const isRefetching =
+    expensesQuery.isRefetching || kittyQuery.isRefetching || settlementsQuery.isRefetching;
+  const loadError = expensesQuery.error ?? kittyQuery.error ?? settlementsQuery.error;
+  const hasLoadError =
+    (expensesQuery.isError || kittyQuery.isError || settlementsQuery.isError) &&
+    expenses.length === 0 &&
+    settlements.length === 0;
+
+  function refreshAll() {
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: settlementQueryKeys.list(trip.id) }),
+      queryClient.invalidateQueries({ queryKey: tripQueryKeys.tripDetail(trip.id) }),
+    ]);
+  }
+
+  async function handleCopyUpi(targetUserId: string, upiId: string) {
+    setBannerError(null);
+    try {
+      await Clipboard.setStringAsync(upiId);
+      setCopiedUserId(targetUserId);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedUserId((prev) => (prev === targetUserId ? null : prev));
+      }, 2500);
+    } catch {
+      setBannerError('Could not copy UPI ID to clipboard. Please copy it manually.');
+    }
+  }
+
+  async function handleRespond(settlement: SettlementRow, confirm: boolean) {
+    if (busySettlementId || isOffline) return;
+    setBannerError(null);
+    setBannerInfo(null);
+    setBusySettlementId(settlement.id);
+    try {
+      const outcome = await respondToSettlement({
+        settlementId: settlement.id,
+        confirm,
+        isOffline,
+      });
+      if (!outcome.ok) {
+        setBannerError(outcome.message);
+      } else {
+        setBannerInfo(
+          confirm
+            ? `Confirmed ${formatPaise(settlement.amount_paise)} from ${getDisplayName(settlement.from_user_id)}.`
+            : `Marked ${formatPaise(settlement.amount_paise)} from ${getDisplayName(settlement.from_user_id)} as not received.`
+        );
+      }
+      refreshAll();
+    } catch (err) {
+      setBannerError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setBusySettlementId(null);
+    }
+  }
+
+  async function handleConfirmCancel() {
+    if (!confirmCancelTarget || busySettlementId || isOffline) return;
+    const target = confirmCancelTarget;
+    setConfirmCancelTarget(null);
+    setBannerError(null);
+    setBannerInfo(null);
+    setBusySettlementId(target.id);
+    try {
+      const outcome = await cancelSettlement({
+        settlementId: target.id,
+        isOffline,
+      });
+      if (!outcome.ok) {
+        setBannerError(outcome.message);
+      } else {
+        setBannerInfo(`Cancelled your pending payment of ${formatPaise(target.amount_paise)}.`);
+      }
+      refreshAll();
+    } catch (err) {
+      setBannerError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setBusySettlementId(null);
+    }
+  }
+
+  async function handleTripStateConfirm() {
+    if (!tripStateModal || isChangingTripState || isOffline) return;
+    const action = tripStateModal;
+    setTripStateModal(null);
+    setBannerError(null);
+    setBannerInfo(null);
+    setIsChangingTripState(true);
+    try {
+      const outcome =
+        action === 'end'
+          ? await endTrip({ tripId: trip.id, isOffline })
+          : await reopenTrip({ tripId: trip.id, isOffline });
+      if (!outcome.ok) {
+        setBannerError(outcome.message);
+      } else {
+        queryClient.setQueryData(tripQueryKeys.tripDetail(trip.id), outcome.trip);
+        setBannerInfo(
+          action === 'end'
+            ? 'Trip ended. Checklist and expenses are locked; settlements stay open.'
+            : 'Trip reopened. Members can edit checklist and expenses again.'
+        );
+      }
+      refreshAll();
+    } catch (err) {
+      setBannerError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setIsChangingTripState(false);
+    }
+  }
+
+  async function handleShareSummary() {
+    if (isSharing) return;
+    setBannerError(null);
+    setIsSharing(true);
+    try {
+      const message = buildTripSummaryText({
+        tripName: trip.name,
+        tripTypeLabel: formatTripType(trip.trip_type),
+        dateRangeLabel: formatDateRange(trip.start_date, trip.end_date),
+        isEnded,
+        tripTotalPaise: financeSummary.tripTotalPaise,
+        kittyRemainingPaise: financeSummary.kittyRemainingPaise,
+        hasKittyActivity:
+          financeSummary.kittyContributedPaise > 0 || financeSummary.kittySpentPaise > 0,
+        balances: orderedBalances,
+        transfers: coveredTransfers,
+        pendingSettlements,
+        getName: getPlainName,
+      });
+      await Share.share({ message });
+    } catch {
+      setBannerError('Could not open the share sheet.');
+    } finally {
+      setIsSharing(false);
+    }
+  }
+
+  return (
+    <View className="flex-1">
+      <ScrollView
+        className="flex-1 bg-background"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: isEnded ? 32 : 112,
+          gap: 12,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            onRefresh={() => {
+              void Promise.all([
+                expensesQuery.refetch(),
+                kittyQuery.refetch(),
+                settlementsQuery.refetch(),
+                queryClient.invalidateQueries({ queryKey: tripQueryKeys.tripDetail(trip.id) }),
+              ]);
+            }}
+          />
+        }
+      >
+        {isEnded ? (
+          <StatusBanner
+            tone="info"
+            title="Trip has ended"
+            message="Checklist, expenses, and kitty entries are locked. Members can still confirm and settle payments here."
+          />
+        ) : null}
+
+        {isOffline ? (
+          <StatusBanner
+            tone="owed"
+            title="You are offline"
+            message="Showing cached balances. Reconnect to record or confirm payments."
+          />
+        ) : null}
+
+        {bannerError ? (
+          <StatusBanner tone="destructive" title="Settlement error" message={bannerError} />
+        ) : null}
+
+        {bannerInfo ? (
+          <StatusBanner tone="primary" title="Updated" message={bannerInfo} />
+        ) : null}
+
+        {hasLoadError ? (
+          <StatusBanner
+            tone="destructive"
+            title="Could not load balances"
+            message={normalizeError(loadError, { isOffline }).userMessage}
+            actionLabel="Retry"
+            onAction={() => {
+              void Promise.all([
+                expensesQuery.refetch(),
+                kittyQuery.refetch(),
+                settlementsQuery.refetch(),
+              ]);
+            }}
+            actionLoading={isRefetching}
+          />
+        ) : null}
+
+        {/* My net balance summary */}
+        {isLoadingInitial ? (
+          <Card>
+            <CardContent className="gap-3 py-2">
+              <View className="h-5 w-36 rounded bg-muted" />
+              <View className="h-8 w-44 rounded bg-muted" />
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardContent className="gap-0">
+              <Text variant="muted">Your net balance</Text>
+              <Text
+                variant="money"
+                className={
+                  myNetBalance > 0
+                    ? 'text-primary'
+                    : myNetBalance < 0
+                      ? 'text-owed'
+                      : 'text-foreground'
+                }
+              >
+                {myNetBalance > 0
+                  ? `You get ${formatPaise(myNetBalance)}`
+                  : myNetBalance < 0
+                    ? `You owe ${formatPaise(-myNetBalance)}`
+                    : `All settled (${formatPaise(0)})`}
+              </Text>
+
+              <CardDivider />
+
+              <View className="flex-row flex-wrap gap-2">
+                <Button
+                  label="Share summary"
+                  variant="outline"
+                  loading={isSharing}
+                  onPress={() => void handleShareSummary()}
+                  className="flex-1"
+                />
+                {isAdmin ? (
+                  <Button
+                    label={isEnded ? 'Reopen trip' : 'End trip'}
+                    variant={isEnded ? 'outline' : 'secondary'}
+                    loading={isChangingTripState}
+                    disabled={isOffline}
+                    onPress={() => setTripStateModal(isEnded ? 'reopen' : 'end')}
+                    className="flex-1"
+                  />
+                ) : null}
+              </View>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Pending confirmations (receiver confirms / payer cancels) */}
+        {pendingSettlements.length > 0 ? (
+          <View className="gap-2">
+            <Text variant="label" className="text-muted-foreground">
+              Awaiting confirmation ({pendingSettlements.length})
+            </Text>
+            {pendingSettlements.map((st) => {
+              const iAmReceiver = Boolean(userId) && st.to_user_id === userId;
+              const iAmPayer = Boolean(userId) && st.from_user_id === userId;
+              const isBusy = busySettlementId === st.id;
+              return (
+                <Card key={st.id} className="border-owed">
+                  <CardContent className="gap-3">
+                    <View className="flex-row items-start justify-between gap-3">
+                      <View className="flex-1 gap-0.5">
+                        <Text variant="heading">
+                          {getDisplayName(st.from_user_id)} → {getDisplayName(st.to_user_id)}
+                        </Text>
+                        <Text variant="muted">
+                          {iAmReceiver
+                            ? 'Confirm only after you actually receive this money.'
+                            : iAmPayer
+                              ? `Waiting for ${getDisplayName(st.to_user_id)} to confirm.`
+                              : 'Waiting for receiver confirmation.'}
+                        </Text>
+                        {st.note ? <Text variant="muted">Note: {st.note}</Text> : null}
+                      </View>
+                      <View className="items-end gap-1">
+                        <Text
+                          variant="heading"
+                          style={{ fontVariant: ['tabular-nums'] }}
+                          className="text-owed"
+                        >
+                          {formatPaise(st.amount_paise)}
+                        </Text>
+                        <View className="rounded-md bg-owed px-2 py-0.5">
+                          <Text variant="mono" className="text-owed-foreground">
+                            PENDING
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {iAmReceiver ? (
+                      <View className="flex-row gap-2">
+                        <Button
+                          label="Confirm received"
+                          loading={isBusy}
+                          disabled={Boolean(busySettlementId) || isOffline}
+                          onPress={() => void handleRespond(st, true)}
+                          className="flex-1"
+                        />
+                        <Button
+                          label="Not received"
+                          variant="destructive"
+                          disabled={Boolean(busySettlementId) || isOffline}
+                          onPress={() => void handleRespond(st, false)}
+                          className="flex-1"
+                        />
+                      </View>
+                    ) : iAmPayer ? (
+                      <Button
+                        label="Cancel pending payment"
+                        variant="outline"
+                        loading={isBusy}
+                        disabled={Boolean(busySettlementId) || isOffline}
+                        onPress={() => setConfirmCancelTarget(st)}
+                      />
+                    ) : null}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {/* Suggested transfers (You pay X first, X pays you second, others below) */}
+        <View className="gap-2">
+          <Text variant="label" className="text-muted-foreground">
+            Suggested payments
+          </Text>
+
+          {coveredTransfers.length === 0 ? (
+            <Card>
+              <CardHeader>
+                <Text variant="heading">All settled up</Text>
+                <Text variant="muted">
+                  Nobody owes anything right now. Every balance is ₹0.00.
+                </Text>
+              </CardHeader>
+            </Card>
+          ) : (
+            coveredTransfers.map((transfer) => {
+              const iPay = Boolean(userId) && transfer.fromUserId === userId;
+              const paysMe = Boolean(userId) && transfer.toUserId === userId;
+              const receiver = memberMap.get(transfer.toUserId);
+              const receiverUpi = receiver?.upi_id?.trim() || null;
+              const copied = copiedUserId === transfer.toUserId;
+              const fullyCoveredByPending = transfer.remainingToPayPaise === 0;
+
+              const headline = iPay
+                ? `You pay ${getPlainName(transfer.toUserId)}`
+                : paysMe
+                  ? `${getPlainName(transfer.fromUserId)} pays you`
+                  : `${getPlainName(transfer.fromUserId)} pays ${getPlainName(transfer.toUserId)}`;
+
+              return (
+                <Card
+                  key={`${transfer.fromUserId}->${transfer.toUserId}`}
+                  className={iPay ? 'border-owed' : paysMe ? 'border-primary' : undefined}
+                >
+                  <CardContent className="gap-3">
+                    <View className="flex-row items-start justify-between gap-3">
+                      <View className="flex-1 gap-0.5">
+                        <Text variant="heading">{headline}</Text>
+                        {transfer.pendingAmountPaise > 0 ? (
+                          <Text variant="muted">
+                            {fullyCoveredByPending
+                              ? `${formatPaise(transfer.pendingAmountPaise)} pending confirmation`
+                              : `${formatPaise(transfer.pendingAmountPaise)} pending · ${formatPaise(transfer.remainingToPayPaise)} left to pay`}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Text
+                        variant="heading"
+                        style={{ fontVariant: ['tabular-nums'] }}
+                        className={iPay ? 'text-owed' : paysMe ? 'text-primary' : 'text-foreground'}
+                      >
+                        {formatPaise(transfer.amountPaise)}
+                      </Text>
+                    </View>
+
+                    {iPay ? (
+                      <View className="gap-2.5 border-t border-border pt-3">
+                        {receiverUpi ? (
+                          <View className="gap-1.5">
+                            <Text variant="muted">UPI ID</Text>
+                            <View className="flex-row items-center justify-between gap-2">
+                              <Text
+                                variant="label"
+                                selectable
+                                numberOfLines={1}
+                                className="flex-1"
+                              >
+                                {receiverUpi}
+                              </Text>
+                              <Button
+                                label={copied ? 'Copied' : 'Copy UPI ID'}
+                                variant="outline"
+                                accessibilityLabel={
+                                  copied
+                                    ? `Copied ${getPlainName(transfer.toUserId)}'s UPI ID`
+                                    : `Copy ${getPlainName(transfer.toUserId)}'s UPI ID`
+                                }
+                                onPress={() => void handleCopyUpi(transfer.toUserId, receiverUpi)}
+                              />
+                            </View>
+                            <Text variant="muted">
+                              Pay in your own UPI app, then come back and tap I&apos;ve paid. Copying never marks a payment as paid.
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text variant="muted">
+                            {getPlainName(transfer.toUserId)} has not added a UPI ID yet. Ask them for their UPI ID or pay cash, then tap I&apos;ve paid.
+                          </Text>
+                        )}
+
+                        {fullyCoveredByPending ? (
+                          <View className="rounded-lg bg-secondary px-3 py-2">
+                            <Text variant="label" className="text-secondary-foreground">
+                              Payment sent — awaiting confirmation
+                            </Text>
+                          </View>
+                        ) : (
+                          <Button
+                            label={
+                              transfer.pendingAmountPaise > 0
+                                ? `I've paid ${formatPaise(transfer.remainingToPayPaise)}`
+                                : "I've paid"
+                            }
+                            variant="owed"
+                            disabled={isOffline}
+                            onPress={() => setPaymentSheet({ mode: 'pay', transfer })}
+                          />
+                        )}
+                      </View>
+                    ) : paysMe && !fullyCoveredByPending ? (
+                      <View className="border-t border-border pt-3">
+                        <Button
+                          label="Mark cash received"
+                          variant="outline"
+                          disabled={isOffline}
+                          onPress={() => setPaymentSheet({ mode: 'receive_cash', transfer })}
+                        />
+                      </View>
+                    ) : null}
+                  </CardContent>
+                </Card>
+              );
+            })
+          )}
+        </View>
+
+        {/* All members' balances */}
+        {orderedBalances.length > 0 ? (
+          <View className="gap-2">
+            <Text variant="label" className="text-muted-foreground">
+              Member balances
+            </Text>
+            <Card className="p-0 overflow-hidden">
+              {orderedBalances.map((row, idx) => {
+                const name = getDisplayName(row.userId);
+                const statusText =
+                  row.netBalancePaise > 0
+                    ? `Gets ${formatPaise(row.netBalancePaise)}`
+                    : row.netBalancePaise < 0
+                      ? `Owes ${formatPaise(-row.netBalancePaise)}`
+                      : 'Settled';
+                return (
+                  <View
+                    key={row.userId}
+                    accessibilityLabel={`${name}: ${statusText}`}
+                    className={cn(
+                      'flex-row items-center justify-between gap-3 px-4 py-3',
+                      idx < orderedBalances.length - 1 && 'border-b border-border'
+                    )}
+                  >
+                    <Text variant="label" numberOfLines={1} className="flex-1">
+                      {name}
+                    </Text>
+                    <Text
+                      variant="label"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                      className={
+                        row.netBalancePaise > 0
+                          ? 'text-primary'
+                          : row.netBalancePaise < 0
+                            ? 'text-owed'
+                            : 'text-muted-foreground'
+                      }
+                    >
+                      {statusText}
+                    </Text>
+                  </View>
+                );
+              })}
+            </Card>
+          </View>
+        ) : null}
+
+        {/* Past settlements log */}
+        {pastSettlements.length > 0 ? (
+          <View className="gap-2">
+            <Text variant="label" className="text-muted-foreground">
+              Settlement history
+            </Text>
+            <Card className="p-0 overflow-hidden">
+              {pastSettlements.map((st, idx) => {
+                const badge = STATUS_BADGE_MAP[st.status];
+                return (
+                  <View
+                    key={st.id}
+                    className={cn(
+                      'flex-row items-center justify-between gap-3 px-4 py-3',
+                      idx < pastSettlements.length - 1 && 'border-b border-border'
+                    )}
+                  >
+                    <View className="flex-1 gap-0.5">
+                      <Text variant="label">
+                        {getDisplayName(st.from_user_id)} → {getDisplayName(st.to_user_id)}
+                      </Text>
+                      <Text variant="muted">
+                        {st.created_at.slice(0, 10)}
+                        {st.note ? ` · ${st.note}` : ''}
+                      </Text>
+                    </View>
+                    <View className="items-end gap-1">
+                      <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
+                        {formatPaise(st.amount_paise)}
+                      </Text>
+                      <View className={cn('rounded-md px-2 py-0.5', badge.bg)}>
+                        <Text variant="mono" className={badge.fg}>
+                          {badge.label}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                );
+              })}
+            </Card>
+          </View>
+        ) : null}
+      </ScrollView>
+
+      {paymentSheet ? (
+        <RecordSettlementModal
+          key={`${paymentSheet.mode}:${paymentSheet.transfer.fromUserId}->${paymentSheet.transfer.toUserId}`}
+          tripId={trip.id}
+          mode={paymentSheet.mode}
+          transfer={paymentSheet.transfer}
+          counterpartyName={getPlainName(
+            paymentSheet.mode === 'pay'
+              ? paymentSheet.transfer.toUserId
+              : paymentSheet.transfer.fromUserId
+          )}
+          receiverUpiId={
+            paymentSheet.mode === 'pay'
+              ? memberMap.get(paymentSheet.transfer.toUserId)?.upi_id?.trim() || null
+              : null
+          }
+          isOffline={isOffline}
+          onClose={() => setPaymentSheet(null)}
+          onSaved={(message) => {
+            setPaymentSheet(null);
+            setBannerError(null);
+            setBannerInfo(message);
+            refreshAll();
+          }}
+        />
+      ) : null}
+
+      {/* Confirm cancel pending payment modal */}
+      <Modal
+        visible={Boolean(confirmCancelTarget)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setConfirmCancelTarget(null)}
+      >
+        <View className="flex-1 justify-center bg-black/50 px-5">
+          <View
+            accessibilityViewIsModal
+            className="gap-4 rounded-2xl border border-border bg-card p-5"
+          >
+            <Text variant="heading">Cancel pending payment?</Text>
+            <Text variant="muted">
+              {confirmCancelTarget
+                ? `This cancels your ${formatPaise(confirmCancelTarget.amount_paise)} payment to ${getPlainName(confirmCancelTarget.to_user_id)}. Only cancel if you did not send the money.`
+                : ''}
+            </Text>
+            <View className="flex-row gap-2.5">
+              <Button
+                label="Keep pending"
+                variant="secondary"
+                onPress={() => setConfirmCancelTarget(null)}
+                className="flex-1"
+              />
+              <Button
+                label="Cancel payment"
+                variant="destructive"
+                onPress={() => void handleConfirmCancel()}
+                className="flex-1"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Confirm End / Reopen trip modal */}
+      <Modal
+        visible={Boolean(tripStateModal)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setTripStateModal(null)}
+      >
+        <View className="flex-1 justify-center bg-black/50 px-5">
+          <View
+            accessibilityViewIsModal
+            className="gap-4 rounded-2xl border border-border bg-card p-5"
+          >
+            <Text variant="heading">
+              {tripStateModal === 'end' ? 'End this trip?' : 'Reopen this trip?'}
+            </Text>
+            <Text variant="muted">
+              {tripStateModal === 'end'
+                ? 'New or edited checklist items, expenses, and kitty deposits will be blocked. Members can still settle up and confirm payments. You can reopen the trip anytime.'
+                : 'Members will be able to add and edit checklist items, expenses, and kitty deposits again.'}
+            </Text>
+            <View className="flex-row gap-2.5">
+              <Button
+                label="Cancel"
+                variant="secondary"
+                onPress={() => setTripStateModal(null)}
+                className="flex-1"
+              />
+              <Button
+                label={tripStateModal === 'end' ? 'End trip' : 'Reopen trip'}
+                variant={tripStateModal === 'end' ? 'owed' : 'default'}
+                onPress={() => void handleTripStateConfirm()}
+                className="flex-1"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+interface RecordSettlementModalProps {
+  tripId: string;
+  mode: 'pay' | 'receive_cash';
+  transfer: CoveredTransfer;
+  counterpartyName: string;
+  receiverUpiId: string | null;
+  isOffline: boolean;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}
+
+function RecordSettlementModal({
+  tripId,
+  mode,
+  transfer,
+  counterpartyName,
+  receiverUpiId,
+  isOffline,
+  onClose,
+  onSaved,
+}: RecordSettlementModalProps) {
+  const insets = useSafeAreaInsets();
+  const clientRequestIdRef = useRef<string>(generateClientRequestId('stl'));
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [amountInput, setAmountInput] = useState(
+    paiseToInputString(transfer.remainingToPayPaise)
+  );
+  const [note, setNote] = useState(mode === 'receive_cash' ? 'Cash' : '');
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  useTrackUnsavedChanges('settlement-form', Boolean(amountInput.trim() || note.trim()));
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  async function handleCopy() {
+    if (!receiverUpiId) return;
+    try {
+      await Clipboard.setStringAsync(receiverUpiId);
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError('Could not copy UPI ID to clipboard.');
+    }
+  }
+
+  async function handleSubmit() {
+    if (isSaving) return;
+    setError(null);
+    const amountPaise = parseRupeesToPaise(amountInput);
+    if (amountPaise === null) {
+      setError('Enter a valid amount greater than ₹0.00 (up to 2 decimal places).');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const outcome =
+        mode === 'pay'
+          ? await recordSettlementPayment({
+              tripId,
+              toUserId: transfer.toUserId,
+              amountPaise,
+              note,
+              clientRequestId: clientRequestIdRef.current,
+              isOffline,
+            })
+          : await recordSettlementReceived({
+              tripId,
+              fromUserId: transfer.fromUserId,
+              amountPaise,
+              note,
+              clientRequestId: clientRequestIdRef.current,
+              isOffline,
+            });
+
+      if (!outcome.ok) {
+        setError(outcome.message);
+        return;
+      }
+
+      onSaved(
+        mode === 'pay'
+          ? `Recorded ${formatPaise(amountPaise)} to ${counterpartyName}. Waiting for their confirmation.`
+          : `Recorded ${formatPaise(amountPaise)} received from ${counterpartyName}.`
+      );
+    } catch (err) {
+      setError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={() => {
+        if (!isSaving) onClose();
+      }}
+    >
+      <KeyboardAvoidingView
+        className="flex-1 justify-end bg-black/50"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View
+          accessibilityViewIsModal
+          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
+          className="max-h-[90%] gap-4 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
+        >
+          <Text variant="heading">
+            {mode === 'pay'
+              ? `Mark payment to ${counterpartyName}`
+              : `Mark received from ${counterpartyName}`}
+          </Text>
+
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerClassName="gap-4 pb-2"
+          >
+            <Text variant="muted">
+              {mode === 'pay'
+                ? 'Pay in your UPI app or with cash first. This stays pending until the receiver confirms.'
+                : 'This immediately confirms the payment and updates both balances.'}
+            </Text>
+
+            {mode === 'pay' ? (
+              <View className="gap-1.5 rounded-xl border border-border bg-background p-3">
+                <Text variant="muted">Receiver UPI ID</Text>
+                {receiverUpiId ? (
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text variant="label" selectable numberOfLines={1} className="flex-1">
+                      {receiverUpiId}
+                    </Text>
+                    <Button
+                      label={copied ? 'Copied' : 'Copy UPI ID'}
+                      variant="outline"
+                      onPress={() => void handleCopy()}
+                    />
+                  </View>
+                ) : (
+                  <Text variant="muted">No UPI ID added yet.</Text>
+                )}
+              </View>
+            ) : null}
+
+            <Input
+              label="Amount (₹)"
+              value={amountInput}
+              onChangeText={(v) => {
+                setAmountInput(v);
+                setError(null);
+              }}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              accessibilityLabel="Settlement amount in rupees"
+              editable={!isSaving}
+            />
+
+            <Input
+              label="Note (optional)"
+              value={note}
+              onChangeText={setNote}
+              maxLength={120}
+              placeholder={mode === 'pay' ? 'e.g. GPay / Cash' : 'e.g. Cash'}
+              accessibilityLabel="Optional settlement note"
+              editable={!isSaving}
+            />
+
+            {error ? (
+              <StatusBanner tone="destructive" title="Could not save" message={error} />
+            ) : null}
+          </ScrollView>
+
+          <View className="flex-row gap-2.5">
+            <Button
+              label="Cancel"
+              variant="secondary"
+              disabled={isSaving}
+              onPress={onClose}
+              className="flex-1"
+            />
+            <Button
+              label={mode === 'pay' ? "I've paid" : 'Confirm received'}
+              variant={mode === 'pay' ? 'owed' : 'default'}
+              loading={isSaving}
+              disabled={isOffline}
+              onPress={() => void handleSubmit()}
+              className="flex-1"
+            />
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}

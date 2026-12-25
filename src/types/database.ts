@@ -12,8 +12,32 @@ export type TripInvitationStatus = 'pending' | 'accepted' | 'declined' | 'cancel
 export type ChecklistItemStatus = 'needed' | 'claimed' | 'packed';
 export type ExpensePaymentSource = 'member' | 'kitty';
 export type ExpenseSplitMode = 'equal' | 'custom';
-export type FinanceEntityType = 'expense' | 'kitty_contribution';
-export type FinanceHistoryAction = 'created' | 'updated' | 'deleted' | 'restored';
+export type FinanceEntityType = 'expense' | 'kitty_contribution' | 'settlement';
+export type FinanceHistoryAction =
+  | 'created'
+  | 'updated'
+  | 'deleted'
+  | 'restored'
+  | 'confirmed'
+  | 'rejected'
+  | 'cancelled';
+export type SettlementStatus = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
+
+export type SettlementRow = {
+  id: string;
+  trip_id: string;
+  from_user_id: string;
+  to_user_id: string;
+  amount_paise: number;
+  status: SettlementStatus;
+  note: string | null;
+  client_request_id: string | null;
+  created_by: string;
+  responded_by: string | null;
+  responded_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
 
 export type ExpenseRow = {
   id: string;
@@ -129,6 +153,8 @@ export type TripRow = {
   start_date: string;
   end_date: string;
   created_by: string;
+  ended_at: string | null;
+  ended_by: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -332,6 +358,12 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      settlements: {
+        Row: SettlementRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -454,6 +486,46 @@ export type Database = {
       };
       restore_kitty_contribution: {
         Args: { p_contribution_id: string; p_expected_version: number };
+        Returns: Json;
+      };
+      end_trip: {
+        Args: { p_trip_id: string };
+        Returns: Json;
+      };
+      reopen_trip: {
+        Args: { p_trip_id: string };
+        Returns: Json;
+      };
+      get_member_net_balance_paise: {
+        Args: { p_trip_id: string; p_user_id: string };
+        Returns: number;
+      };
+      record_settlement_payment: {
+        Args: {
+          p_trip_id: string;
+          p_to_user_id: string;
+          p_amount_paise: number;
+          p_note?: string | null;
+          p_client_request_id?: string | null;
+        };
+        Returns: Json;
+      };
+      record_settlement_received: {
+        Args: {
+          p_trip_id: string;
+          p_from_user_id: string;
+          p_amount_paise: number;
+          p_note?: string | null;
+          p_client_request_id?: string | null;
+        };
+        Returns: Json;
+      };
+      respond_to_settlement: {
+        Args: { p_settlement_id: string; p_confirm: boolean };
+        Returns: Json;
+      };
+      cancel_settlement: {
+        Args: { p_settlement_id: string };
         Returns: Json;
       };
     };
