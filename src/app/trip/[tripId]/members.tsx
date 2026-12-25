@@ -25,12 +25,14 @@ import {
   cancelTripInvitation,
   leaveTrip,
   promoteMemberToAdmin,
+  removeTripMember,
   resetTripInviteLink,
   searchUsersByUsername,
   sendTripInvitation,
   tripQueryKeys,
   type TripMemberView,
 } from '@/features/trips/tripsApi';
+import { checklistQueryKeys } from '@/features/checklist/checklistApi';
 import {
   useTripDetail,
   useTripInviteLink,
@@ -227,6 +229,46 @@ export default function TripMembersScreen() {
     }
   }
 
+  function confirmRemoveMember(member: TripMemberView) {
+    if (!tripId || !isAdmin || busyKey) return;
+    Alert.alert(
+      `Remove ${member.display_name}?`,
+      'Their assigned checklist items will become unassigned ("needed"), and the trip invite link and code will be reset so they cannot rejoin with the old link.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setActionError(null);
+              setActionNotice(null);
+              setBusyKey(`remove:${member.user_id}`);
+              try {
+                const { inviteLink: updatedLink } = await removeTripMember({
+                  tripId,
+                  userId: member.user_id,
+                  isOffline: network.isOffline,
+                });
+                queryClient.setQueryData(tripQueryKeys.tripInviteLink(tripId), updatedLink);
+                setNowMs(Date.now());
+                setActionNotice(
+                  `${member.display_name} was removed. Their checklist items were unassigned and the invite link & code were reset.`
+                );
+                void queryClient.invalidateQueries({ queryKey: tripQueryKeys.tripMembers(tripId) });
+                void queryClient.invalidateQueries({ queryKey: checklistQueryKeys.items(tripId) });
+              } catch (err) {
+                setActionError(normalizeError(err, { isOffline: network.isOffline }).userMessage);
+              } finally {
+                setBusyKey(null);
+              }
+            })();
+          },
+        },
+      ]
+    );
+  }
+
   function confirmLeaveTrip() {
     if (!tripId || !userId || busyKey) return;
     const isOnlyMember = members.length === 1;
@@ -347,13 +389,22 @@ export default function TripMembersScreen() {
                           </Text>
                         </View>
                       ) : isAdmin ? (
-                        <Button
-                          label="Make admin"
-                          variant="outline"
-                          loading={busyKey === `admin:${member.user_id}`}
-                          disabled={Boolean(busyKey) || network.isOffline}
-                          onPress={() => void handleMakeAdmin(member)}
-                        />
+                        <View className="flex-row items-center gap-2">
+                          <Button
+                            label="Make admin"
+                            variant="outline"
+                            loading={busyKey === `admin:${member.user_id}`}
+                            disabled={Boolean(busyKey) || network.isOffline}
+                            onPress={() => void handleMakeAdmin(member)}
+                          />
+                          <Button
+                            label="Remove"
+                            variant="destructive"
+                            loading={busyKey === `remove:${member.user_id}`}
+                            disabled={Boolean(busyKey) || network.isOffline}
+                            onPress={() => confirmRemoveMember(member)}
+                          />
+                        </View>
                       ) : null}
                     </View>
                   </View>

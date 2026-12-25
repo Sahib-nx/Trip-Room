@@ -374,6 +374,10 @@ export type Database = {
         Args: { p_trip_id: string; p_user_id: string };
         Returns: undefined;
       };
+      remove_trip_member: {
+        Args: { p_trip_id: string; p_user_id: string };
+        Returns: Json;
+      };
       leave_trip: {
         Args: { p_trip_id: string };
         Returns: Json;

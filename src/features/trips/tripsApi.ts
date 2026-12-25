@@ -565,6 +565,71 @@ export async function promoteMemberToAdmin(input: {
   if (error) throw normalizeError(error, { isOffline: input.isOffline });
 }
 
+export async function removeTripMember(input: {
+  tripId: string;
+  userId: string;
+  isOffline: boolean;
+}): Promise<{ inviteLink: TripInviteLinkRow }> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to remove this member.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('remove_trip_member', {
+    p_trip_id: input.tripId,
+    p_user_id: input.userId,
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+
+  const obj = data as Record<string, unknown> | null;
+  if (!obj || obj.ok !== true || !obj.invite_link) {
+    const code = String(obj?.error_code ?? '');
+    if (code === 'HAS_FINANCE_RECORDS') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'Cannot remove this member because they appear in a trip expense, split, or kitty entry (including deleted entries).',
+        retryable: false,
+      });
+    }
+    if (code === 'CANNOT_REMOVE_ADMIN') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage: 'Admins cannot remove another admin.',
+        retryable: false,
+      });
+    }
+    if (code === 'NOT_TRIP_ADMIN') {
+      throw new AppError({
+        kind: 'http',
+        status: 403,
+        userMessage: 'Only trip admins can remove members.',
+        retryable: false,
+      });
+    }
+    if (code === 'MEMBER_NOT_FOUND') {
+      throw new AppError({
+        kind: 'http',
+        status: 404,
+        userMessage: 'This person is no longer a member of the trip.',
+        retryable: false,
+      });
+    }
+    throw new AppError({
+      kind: 'unknown',
+      userMessage: 'Could not remove this member. Please try again.',
+      retryable: false,
+    });
+  }
+
+  return { inviteLink: obj.invite_link as TripInviteLinkRow };
+}
+
 export async function leaveTrip(input: {
   tripId: string;
   isOffline: boolean;
