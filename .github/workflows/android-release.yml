@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: android-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   checks:
@@ -50,7 +50,7 @@ jobs:
         run: node scripts/verify-contrast.mjs
 
       - name: Run unit tests
-        run: node --test scripts/phase0.test.mjs
+        run: node --test scripts/phase0.test.mjs scripts/phase1.test.mjs
 
   build-and-release:
     name: Build signed APKs & publish release
@@ -161,7 +161,7 @@ jobs:
           TRIPROOM_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           TRIPROOM_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_VERSION_CODE: ${{ env.BASE_VERSION_CODE }}
-        run: ./gradlew assembleRelease --no-daemon -PtriproomVersionCode="$BASE_VERSION_CODE"
+        run: ./gradlew assembleRelease --no-daemon --build-cache --parallel -PtriproomVersionCode="$BASE_VERSION_CODE"
 
       - name: Package, verify signatures & versionCodes, and compute SHA-256
         id: pkg
