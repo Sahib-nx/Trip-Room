@@ -3,6 +3,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ArrowLeftIcon, UsersIcon } from '@/components/AlpineIcons';
 import { AlpineBackground } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -110,12 +111,17 @@ export default function TripDetailScreen() {
           onPress={() => router.back()}
           android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
           style={({ pressed }) => [pressed && { opacity: 0.7 }]}
-          className="min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg"
+          className={cn(
+            'min-h-12 min-w-12 shrink-0 items-center justify-center',
+            isDark
+              ? 'h-12 w-12 rounded-full border border-border bg-card/80'
+              : 'rounded-lg'
+          )}
         >
-          <Text variant="heading">←</Text>
+          <ArrowLeftIcon size={20} color={colors.foreground} />
         </Pressable>
 
-        <View className="min-w-0 flex-1 gap-0.5 pt-2">
+        <View className="min-w-0 flex-1 gap-0.5 pt-1.5">
           <Text variant="heading">
             {trip ? trip.name : tripQuery.isError ? 'Trip' : 'Loading trip...'}
           </Text>
@@ -128,11 +134,24 @@ export default function TripDetailScreen() {
         </View>
 
         <View className="shrink-0 pt-0.5">
-          <Button
-            label={memberCount > 0 ? `Members (${memberCount})` : 'Members'}
-            variant="outline"
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={memberCount > 0 ? `Members (${memberCount})` : 'Members'}
             onPress={openMembers}
-          />
+            android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+            style={({ pressed }) => [pressed && { opacity: 0.8 }]}
+            className={cn(
+              'min-h-12 flex-row items-center gap-1.5 border px-3.5',
+              isDark
+                ? 'rounded-full border-border bg-card/80'
+                : 'rounded-lg border-input bg-card'
+            )}
+          >
+            <UsersIcon size={16} color={colors.foreground} />
+            <Text variant="label" className="text-foreground">
+              {memberCount > 0 ? `Members (${memberCount})` : 'Members'}
+            </Text>
+          </Pressable>
         </View>
       </View>
 

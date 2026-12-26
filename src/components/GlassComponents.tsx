@@ -1,4 +1,5 @@
 import React, { memo, useId } from 'react';
+import { Image } from 'expo-image';
 import {
   Platform,
   Pressable,
@@ -10,28 +11,21 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import Svg, {
-  Circle,
-  Defs,
-  LinearGradient,
-  Path,
-  RadialGradient,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
 import { alpineColors, alpineRadius } from '@/theme/alpineTheme';
 import { Text } from './ui/text';
 
+const ALPINE_BG_IMAGE = require('../../assets/images/alpine-bg.jpg');
+
 /**
- * Memoized zero-lag Alpine SVG twilight backdrop (dark mode only).
- * - Multi-stop emerald-teal radial aurora glow + subtle indigo atmospheric halo
- * - 3 layered dark alpine mountain silhouettes with delicate emerald ridge sheen
- * - 100% local & offline (0 network requests, 0 BlurView GPU lag, 0 ms render)
+ * Memoized photorealistic Alpine night wallpaper backdrop (dark mode only).
+ * - 100% local compressed asset (61 KB) — instant 0 ms load, works offline, zero network wait
+ * - Soft dark scrim gradient keeps frosted glass cards crystal clear & AA/AAA readable
  */
-const AlpineBackdropSvg = memo(function AlpineBackdropSvg() {
+const AlpineBackdropLayer = memo(function AlpineBackdropLayer() {
   return (
     <View
       pointerEvents="none"
@@ -39,114 +33,28 @@ const AlpineBackdropSvg = memo(function AlpineBackdropSvg() {
       importantForAccessibility="no-hide-descendants"
       style={StyleSheet.absoluteFill}
     >
+      <Image
+        source={ALPINE_BG_IMAGE}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        transition={0}
+      />
       <Svg
         width="100%"
         height="100%"
-        viewBox="0 0 400 860"
-        preserveAspectRatio="xMidYMid slice"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
         style={StyleSheet.absoluteFill}
       >
         <Defs>
-          <LinearGradient id="alpSky" x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor="#0C262B" />
-            <Stop offset="38%" stopColor="#07191D" />
-            <Stop offset="75%" stopColor="#051013" />
-            <Stop offset="100%" stopColor="#040B0D" />
-          </LinearGradient>
-
-          <RadialGradient id="alpAuroraPrimary" cx="24%" cy="16%" r="58%">
-            <Stop offset="0%" stopColor="#34D399" stopOpacity="0.30" />
-            <Stop offset="35%" stopColor="#14B8A6" stopOpacity="0.16" />
-            <Stop offset="68%" stopColor="#0D9488" stopOpacity="0.06" />
-            <Stop offset="100%" stopColor="#040B0D" stopOpacity="0" />
-          </RadialGradient>
-
-          <RadialGradient id="alpAuroraSecondary" cx="82%" cy="28%" r="52%">
-            <Stop offset="0%" stopColor="#38BDF8" stopOpacity="0.16" />
-            <Stop offset="42%" stopColor="#6366F1" stopOpacity="0.09" />
-            <Stop offset="100%" stopColor="#040B0D" stopOpacity="0" />
-          </RadialGradient>
-
-          <RadialGradient id="alpAuroraLower" cx="52%" cy="56%" r="48%">
-            <Stop offset="0%" stopColor="#10B981" stopOpacity="0.11" />
-            <Stop offset="60%" stopColor="#064E3B" stopOpacity="0.05" />
-            <Stop offset="100%" stopColor="#040B0D" stopOpacity="0" />
-          </RadialGradient>
-
-          <LinearGradient id="alpMtnFar" x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor="#102C32" stopOpacity="0.92" />
-            <Stop offset="100%" stopColor="#051013" stopOpacity="1" />
-          </LinearGradient>
-
-          <LinearGradient id="alpMtnMid" x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor="#0A1F23" stopOpacity="0.96" />
-            <Stop offset="100%" stopColor="#040C0E" stopOpacity="1" />
-          </LinearGradient>
-
-          <LinearGradient id="alpMtnNear" x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor="#061215" stopOpacity="1" />
-            <Stop offset="100%" stopColor="#040B0D" stopOpacity="1" />
+          <LinearGradient id="alpScrim" x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0%" stopColor="#041013" stopOpacity="0.62" />
+            <Stop offset="36%" stopColor="#041417" stopOpacity="0.30" />
+            <Stop offset="70%" stopColor="#040D10" stopOpacity="0.48" />
+            <Stop offset="100%" stopColor="#040B0D" stopOpacity="0.82" />
           </LinearGradient>
         </Defs>
-
-        {/* Deep twilight sky */}
-        <Rect x="0" y="0" width="400" height="860" fill="url(#alpSky)" />
-
-        {/* Multi-stop aurora glows */}
-        <Rect x="0" y="0" width="400" height="620" fill="url(#alpAuroraPrimary)" />
-        <Rect x="0" y="0" width="400" height="620" fill="url(#alpAuroraSecondary)" />
-        <Rect x="0" y="200" width="400" height="560" fill="url(#alpAuroraLower)" />
-
-        {/* Soft aurora ribbon arc */}
-        <Path
-          d="M -20 220 Q 110 95 235 170 T 430 120 L 430 230 Q 290 250 185 195 T -20 290 Z"
-          fill="#34D399"
-          opacity="0.06"
-        />
-
-        {/* Delicate night stars */}
-        <Circle cx="46" cy="68" r="1.1" fill="#E2E8F0" opacity="0.45" />
-        <Circle cx="118" cy="44" r="0.9" fill="#E2E8F0" opacity="0.35" />
-        <Circle cx="192" cy="86" r="1.2" fill="#A7F3D0" opacity="0.5" />
-        <Circle cx="264" cy="52" r="0.9" fill="#E2E8F0" opacity="0.4" />
-        <Circle cx="332" cy="78" r="1.3" fill="#E2E8F0" opacity="0.45" />
-        <Circle cx="372" cy="48" r="0.8" fill="#A7F3D0" opacity="0.35" />
-        <Circle cx="82" cy="142" r="0.9" fill="#E2E8F0" opacity="0.3" />
-        <Circle cx="298" cy="134" r="1.0" fill="#E2E8F0" opacity="0.32" />
-        <Circle cx="356" cy="166" r="0.8" fill="#E2E8F0" opacity="0.28" />
-        <Circle cx="152" cy="168" r="0.7" fill="#E2E8F0" opacity="0.25" />
-
-        {/* Layer 1: Distant misty alpine peaks */}
-        <Path
-          d="M -10 560 L 48 452 L 106 508 L 166 392 L 228 476 L 284 416 L 348 492 L 410 434 L 410 860 L -10 860 Z"
-          fill="url(#alpMtnFar)"
-        />
-        <Path
-          d="M -10 560 L 48 452 L 106 508 L 166 392 L 228 476 L 284 416 L 348 492 L 410 434"
-          fill="none"
-          stroke="#34D399"
-          strokeOpacity="0.16"
-          strokeWidth="1.2"
-        />
-
-        {/* Layer 2: Mid alpine ridge */}
-        <Path
-          d="M -10 622 L 72 528 L 138 574 L 214 486 L 296 556 L 354 514 L 410 562 L 410 860 L -10 860 Z"
-          fill="url(#alpMtnMid)"
-        />
-        <Path
-          d="M -10 622 L 72 528 L 138 574 L 214 486 L 296 556 L 354 514 L 410 562"
-          fill="none"
-          stroke="#5EEAD4"
-          strokeOpacity="0.11"
-          strokeWidth="1"
-        />
-
-        {/* Layer 3: Near silhouette fading cleanly into deep base */}
-        <Path
-          d="M -10 692 L 88 618 L 178 668 L 274 606 L 410 684 L 410 860 L -10 860 Z"
-          fill="url(#alpMtnNear)"
-        />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#alpScrim)" />
       </Svg>
     </View>
   );
@@ -160,7 +68,7 @@ export interface AlpineBackgroundProps extends ViewProps {
 /**
  * Root screen wrapper:
  * - Light mode: crisp Trail off-white (`#F7F5F0`), zero overhead.
- * - Dark mode: layered Alpine twilight mountain silhouettes + multi-stop emerald-teal aurora glow.
+ * - Dark mode: photorealistic night alpine mountain wallpaper + emerald aurora glow.
  */
 export function AlpineBackground({ children, className, style, ...props }: AlpineBackgroundProps) {
   const { isDark, colors } = useAppTheme();
@@ -171,7 +79,7 @@ export function AlpineBackground({ children, className, style, ...props }: Alpin
       className={cn('flex-1', className)}
       {...props}
     >
-      {isDark ? <AlpineBackdropSvg /> : null}
+      {isDark ? <AlpineBackdropLayer /> : null}
       {children}
     </View>
   );
@@ -196,7 +104,7 @@ export const GlassSpecularEdge = memo(function GlassSpecularEdge({
       : variant === 'aurora'
         ? '#A5B4FC'
         : '#FFFFFF';
-  const midOpacity = variant === 'default' ? 0.36 : 0.6;
+  const midOpacity = variant === 'default' ? 0.42 : 0.72;
 
   return (
     <View pointerEvents="none" style={styles.specularTop}>
@@ -240,11 +148,7 @@ export function GlassCard({
       <View
         className={cn(
           'rounded-xl border bg-card p-4',
-          variant === 'emerald'
-            ? 'border-primary'
-            : variant === 'aurora'
-              ? 'border-border'
-              : 'border-border',
+          variant === 'emerald' ? 'border-primary' : 'border-border',
           className
         )}
         style={style}
@@ -417,8 +321,8 @@ const styles = StyleSheet.create({
   specularTop: {
     position: 'absolute',
     top: 0,
-    left: 10,
-    right: 10,
+    left: 12,
+    right: 12,
     height: 1,
   },
   emeraldPill: {

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Image } from 'expo-image';
 import { useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -15,14 +14,21 @@ import {
 import QRCode from 'react-native-qrcode-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import * as Clipboard from 'expo-clipboard';
+import {
+  ClockIcon,
+  CopyIcon,
+  LeaveIcon,
+  ShareIcon,
+} from '@/components/AlpineIcons';
 import { AlpineBackground } from '@/components/GlassComponents';
+import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { getAvatarPublicUrl } from '@/features/auth/avatarImage';
 import { computeNetBalances } from '@/features/balances/balances';
 import { settlementQueryKeys } from '@/features/balances/settlementsApi';
 import { useTripSettlements } from '@/features/balances/useSettlements';
@@ -65,7 +71,7 @@ import type { UserSearchResult } from '@/types/database';
 export default function TripMembersScreen() {
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
   const { userId, isInitializing } = useAuth();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const network = useNetworkStatus();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -434,33 +440,30 @@ export default function TripMembersScreen() {
           {/* Members list */}
           <Card>
             <CardHeader>
-              <Text variant="heading">Members ({members.length})</Text>
+              <View className="flex-row items-center gap-2">
+                <Text variant="heading">Members ({members.length})</Text>
+                {isDark ? <View className="h-2.5 w-2.5 rounded-full bg-primary" /> : null}
+              </View>
               <Text variant="muted">UPI IDs are visible only to people sharing this trip.</Text>
             </CardHeader>
             <CardContent className="gap-0">
               {members.map((member, index) => {
-                const avatarUrl = getAvatarPublicUrl(member.avatar_path);
+                const isMemberAdmin = member.role === 'admin';
+                const isSelf = member.user_id === userId;
                 return (
                   <View key={member.user_id}>
                     {index > 0 ? <CardDivider /> : null}
                     <View className="flex-row items-center gap-3 py-1">
-                      <View className="h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary">
-                        {avatarUrl ? (
-                          <Image
-                            source={{ uri: avatarUrl }}
-                            style={{ width: 40, height: 40 }}
-                            contentFit="cover"
-                          />
-                        ) : (
-                          <Text variant="label" className="text-secondary-foreground">
-                            {member.display_name.slice(0, 2).toUpperCase()}
-                          </Text>
-                        )}
-                      </View>
-                      <View className="flex-1 gap-0.5">
+                      <MemberAvatar
+                        name={member.display_name}
+                        avatarPath={member.avatar_path}
+                        size={44}
+                        highlightRing={isDark && isMemberAdmin}
+                      />
+                      <View className="min-w-0 flex-1 gap-0.5">
                         <Text variant="label">
                           {member.display_name}
-                          {member.user_id === userId ? ' (you)' : ''}
+                          {isSelf ? ' (you)' : ''}
                         </Text>
                         <Text variant="muted">@{member.username}</Text>
                         {member.upi_id ? (
@@ -469,10 +472,24 @@ export default function TripMembersScreen() {
                           </Text>
                         ) : null}
                       </View>
-                      {member.role === 'admin' ? (
-                        <View className="rounded-md bg-secondary px-2.5 py-1">
-                          <Text variant="mono" className="text-secondary-foreground">
+                      {isMemberAdmin ? (
+                        <View
+                          className={cn(
+                            'rounded-full border px-3 py-1',
+                            isDark ? 'border-primary/60 bg-primary/15' : 'border-transparent bg-secondary'
+                          )}
+                        >
+                          <Text
+                            variant="mono"
+                            className={isDark ? 'font-bold text-primary' : 'text-secondary-foreground'}
+                          >
                             ADMIN
+                          </Text>
+                        </View>
+                      ) : isSelf && !isAdmin ? (
+                        <View className="rounded-full border border-border bg-secondary/80 px-3 py-1">
+                          <Text variant="mono" className="text-muted-foreground">
+                            YOU
                           </Text>
                         </View>
                       ) : isAdmin ? (
@@ -586,11 +603,14 @@ export default function TripMembersScreen() {
             <CardHeader>
               <Text variant="heading">Invite link & QR code</Text>
               {inviteLink ? (
-                <Text variant="muted">
-                  {isLinkExpired
-                    ? 'Expired — ask an admin to reset it.'
-                    : `Expires ${new Date(inviteLink.expires_at).toLocaleString()}`}
-                </Text>
+                <View className="flex-row items-center gap-1.5">
+                  <ClockIcon size={14} color={colors.mutedForeground} />
+                  <Text variant="muted">
+                    {isLinkExpired
+                      ? 'Expired — ask an admin to reset it.'
+                      : `Expires ${new Date(inviteLink.expires_at).toLocaleString()}`}
+                  </Text>
+                </View>
               ) : null}
             </CardHeader>
             <CardContent className="gap-4">
@@ -600,19 +620,72 @@ export default function TripMembersScreen() {
                     <QRCode value={deepLink} size={180} color="#1A1E1B" backgroundColor="#FFFFFF" />
                   </View>
 
-                  <View className="items-center gap-1 rounded-lg bg-muted p-3">
-                    <Text variant="muted">Short invite code</Text>
-                    <Text variant="money" className="text-foreground">
-                      {formatInviteCode(inviteLink.short_code)}
-                    </Text>
+                  <View
+                    className={cn(
+                      'flex-row items-center justify-between border px-4 py-3',
+                      isDark
+                        ? 'rounded-full border-border bg-white/10'
+                        : 'rounded-lg border-transparent bg-muted'
+                    )}
+                  >
+                    <View className="flex-1 items-center gap-0.5 pl-6">
+                      <Text variant="mono" className="text-muted-foreground">
+                        SHORT INVITE CODE
+                      </Text>
+                      <Text
+                        variant="heading"
+                        style={{ fontVariant: ['tabular-nums'], letterSpacing: 1 }}
+                        className="text-foreground"
+                      >
+                        {formatInviteCode(inviteLink.short_code)}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Copy invite code"
+                      onPress={() => {
+                        void Clipboard.setStringAsync(formatInviteCode(inviteLink.short_code)).then(
+                          () => setActionNotice('Invite code copied.')
+                        );
+                      }}
+                      android_ripple={
+                        Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                      }
+                      style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+                      className="min-h-10 min-w-10 items-center justify-center rounded-full"
+                    >
+                      <CopyIcon size={18} color={colors.mutedForeground} />
+                    </Pressable>
                   </View>
 
-                  <Button
-                    label="Share invite (link, code & APK)"
-                    size="lg"
-                    disabled={isLinkExpired}
-                    onPress={handleShareInvite}
-                  />
+                  {isDark ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Share invite (link, code & APK)"
+                      disabled={isLinkExpired}
+                      onPress={handleShareInvite}
+                      android_ripple={
+                        Platform.OS === 'android' ? { color: 'rgba(255,255,255,0.25)' } : undefined
+                      }
+                      style={({ pressed }) => [
+                        isLinkExpired && { opacity: 0.5 },
+                        pressed && !isLinkExpired && { opacity: 0.85 },
+                      ]}
+                      className="min-h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary px-5 py-3"
+                    >
+                      <ShareIcon size={18} color={colors.primaryForeground} />
+                      <Text className="text-base font-bold text-primary-foreground">
+                        Share invite (link, code &amp; APK)
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Button
+                      label="Share invite (link, code & APK)"
+                      size="lg"
+                      disabled={isLinkExpired}
+                      onPress={handleShareInvite}
+                    />
+                  )}
                 </>
               ) : (
                 <Text variant="muted">Loading invite link...</Text>
@@ -662,13 +735,34 @@ export default function TripMembersScreen() {
           </Card>
 
           <View className="gap-2.5">
-            <Button
-              label="Leave trip"
-              variant={isAdmin ? 'outline' : 'destructive'}
-              loading={busyKey === 'leave' || busyKey === 'transfer-leave'}
-              disabled={Boolean(busyKey) || network.isOffline}
-              onPress={confirmLeaveTrip}
-            />
+            {isDark && !isAdmin ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Leave trip"
+                disabled={Boolean(busyKey) || network.isOffline}
+                onPress={confirmLeaveTrip}
+                android_ripple={
+                  Platform.OS === 'android' ? { color: 'rgba(248,113,113,0.2)' } : undefined
+                }
+                style={({ pressed }) => [
+                  { backgroundColor: 'rgba(239, 68, 68, 0.16)', borderColor: 'rgba(248, 113, 113, 0.5)' },
+                  (Boolean(busyKey) || network.isOffline) && { opacity: 0.55 },
+                  pressed && { opacity: 0.85 },
+                ]}
+                className="min-h-14 flex-row items-center justify-center gap-2 rounded-full border px-5 py-3"
+              >
+                <LeaveIcon size={18} color={colors.destructive} />
+                <Text className="text-base font-semibold text-destructive">Leave trip</Text>
+              </Pressable>
+            ) : (
+              <Button
+                label="Leave trip"
+                variant={isAdmin ? 'outline' : 'destructive'}
+                loading={busyKey === 'leave' || busyKey === 'transfer-leave'}
+                disabled={Boolean(busyKey) || network.isOffline}
+                onPress={confirmLeaveTrip}
+              />
+            )}
             {isAdmin ? (
               <Button
                 label="Delete trip"

@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ArrowRightIcon, ChevronRightIcon } from '@/components/AlpineIcons';
+import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -99,7 +101,7 @@ const STATUS_BADGE_MAP: Record<
 };
 
 export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: BalancesTabProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const queryClient = useQueryClient();
   const { entries: queueEntries, idMap, getTripCounts } = useOfflineQueue();
 
@@ -697,11 +699,14 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                   className={iPay ? 'border-owed' : undefined}
                 >
                   <CardContent className="gap-3">
-                    <View className="gap-1">
+                    <View className={cn('gap-1', !iPay && isDark && 'items-center')}>
                       <Text
                         variant="title"
                         style={{ fontVariant: ['tabular-nums'] }}
-                        className={iPay ? 'text-owed' : 'text-primary'}
+                        className={cn(
+                          !iPay && isDark && 'text-center',
+                          iPay ? 'text-owed' : 'text-primary'
+                        )}
                       >
                         {actionHeadline}
                       </Text>
@@ -765,13 +770,35 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                         )}
                       </View>
                     ) : !fullyCoveredByPending ? (
-                      <View className="border-t border-border pt-3">
-                        <Button
-                          label="Mark cash received"
-                          variant="outline"
-                          disabled={isOffline}
-                          onPress={() => setPaymentSheet({ mode: 'receive_cash', transfer })}
-                        />
+                      <View className={cn('border-t border-border pt-3', isDark && 'items-center')}>
+                        {isDark ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Mark cash received"
+                            disabled={isOffline}
+                            onPress={() => setPaymentSheet({ mode: 'receive_cash', transfer })}
+                            android_ripple={
+                              Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                            }
+                            style={({ pressed }) => [
+                              isOffline && { opacity: 0.55 },
+                              pressed && !isOffline && { opacity: 0.85 },
+                            ]}
+                            className="min-h-12 flex-row items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-2.5"
+                          >
+                            <Text variant="label" className="text-foreground">
+                              Mark cash received
+                            </Text>
+                            <ArrowRightIcon size={16} color={colors.foreground} />
+                          </Pressable>
+                        ) : (
+                          <Button
+                            label="Mark cash received"
+                            variant="outline"
+                            disabled={isOffline}
+                            onPress={() => setPaymentSheet({ mode: 'receive_cash', transfer })}
+                          />
+                        )}
                       </View>
                     ) : null}
                   </CardContent>
@@ -936,21 +963,37 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                         Platform.OS === 'android' ? { color: colors.secondary } : undefined
                       }
                       style={({ pressed }) => [pressed && { opacity: 0.8 }]}
-                      className="min-h-14 gap-1 px-4 py-3"
+                      className="min-h-14 flex-row items-center gap-3 px-4 py-3"
                     >
-                      <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      {isDark ? (
+                        <MemberAvatar
+                          name={getPlainName(row.userId)}
+                          avatarPath={memberMap.get(row.userId)?.avatar_path}
+                          size={42}
+                        />
+                      ) : null}
+                      <View className="min-w-0 flex-1 gap-0.5">
                         <Text variant="heading" className="flex-shrink text-foreground">
                           {name}
                         </Text>
-                        <Text variant="muted">{isExpanded ? 'Hide' : 'Details'}</Text>
+                        <Text
+                          variant="label"
+                          style={{ fontVariant: ['tabular-nums'] }}
+                          className={statusColorClass}
+                        >
+                          {statusLabel}
+                        </Text>
                       </View>
-                      <Text
-                        variant="label"
-                        style={{ fontVariant: ['tabular-nums'] }}
-                        className={statusColorClass}
-                      >
-                        {statusLabel}
-                      </Text>
+                      {isDark ? (
+                        <View className="shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-white/10 px-3.5 py-2">
+                          <Text variant="label" className="text-foreground">
+                            {isExpanded ? 'Hide' : 'Details'}
+                          </Text>
+                          <ArrowRightIcon size={14} color={colors.foreground} />
+                        </View>
+                      ) : (
+                        <Text variant="muted">{isExpanded ? 'Hide' : 'Details'}</Text>
+                      )}
                     </Pressable>
 
                     {isExpanded ? (
@@ -991,22 +1034,31 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
               onPress={() => setCalcExpanded((prev) => !prev)}
               android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
               style={({ pressed }) => [pressed && { opacity: 0.8 }]}
-              className="min-h-14 gap-1 px-4 py-3.5"
+              className="min-h-14 flex-row items-center justify-between gap-3 px-4 py-3.5"
             >
-              <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <View className="min-w-0 flex-1 gap-0.5">
                 <Text variant="heading" className="flex-shrink text-foreground">
                   How is this calculated?
                 </Text>
+                <Text
+                  variant="muted"
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
+                  Total spent: {formatPaise(breakdown.tripTotalPaise)}
+                </Text>
+              </View>
+              {isDark ? (
+                <View className="shrink-0 flex-row items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-3.5 py-1.5">
+                  <Text variant="label" className="text-primary">
+                    {calcExpanded ? 'Hide' : 'Show'}
+                  </Text>
+                  <ChevronRightIcon size={14} color={colors.primary} />
+                </View>
+              ) : (
                 <Text variant="label" className="text-primary">
                   {calcExpanded ? 'Hide' : 'Show'}
                 </Text>
-              </View>
-              <Text
-                variant="muted"
-                style={{ fontVariant: ['tabular-nums'] }}
-              >
-                Total spent: {formatPaise(breakdown.tripTotalPaise)}
-              </Text>
+              )}
             </Pressable>
 
             {calcExpanded ? (

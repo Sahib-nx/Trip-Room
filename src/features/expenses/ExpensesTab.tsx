@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { PotIcon, TentIcon, TrailIcon } from '@/components/AlpineIcons';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
@@ -299,58 +300,71 @@ export function ExpensesTab({
             !isDark && 'border-b border-border bg-card'
           )}
         >
-          <View className="flex-row flex-wrap items-start justify-between gap-x-3 gap-y-1">
-            <View className="flex-1 min-w-36 gap-0.5">
-              <Text variant="heading">
-                {exp.title}
-              </Text>
-              <Text variant="muted">
-                Paid by {payerText} · {formatIsoDate(exp.expense_date)}
-              </Text>
-              {mySplit > 0 ? (
-                <Text variant="muted">Your share: {formatPaise(mySplit)}</Text>
-              ) : null}
-            </View>
-            <View className="items-end gap-0.5">
-              <Text
-                variant="heading"
-                style={{ fontVariant: ['tabular-nums'] }}
-                className={exp.payment_source === 'kitty' ? 'text-owed' : 'text-foreground'}
-              >
-                {formatPaise(exp.amount_paise)}
-              </Text>
-              {exp.is_personal ? (
-                <Text variant="mono" className="text-muted-foreground">
-                  PERSONAL
+          <View className="flex-row items-start gap-3">
+            {isDark ? (
+              <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/15">
+                {exp.title.length % 2 === 0 ? (
+                  <TentIcon size={22} color={colors.primary} />
+                ) : (
+                  <TrailIcon size={22} color={colors.primary} />
+                )}
+              </View>
+            ) : null}
+            <View className="min-w-0 flex-1 flex-row flex-wrap items-start justify-between gap-x-3 gap-y-1">
+              <View className="flex-1 min-w-36 gap-0.5">
+                <Text variant="heading">
+                  {exp.title}
                 </Text>
-              ) : exp.split_mode === 'custom' && tripSplitStyle === 'per_expense' ? (
-                <Text variant="mono" className="text-muted-foreground">
-                  CUSTOM
+                <Text variant="muted">
+                  Paid by {payerText} · {formatIsoDate(exp.expense_date)}
                 </Text>
-              ) : null}
-              {exp._syncState ? (
-                <View
-                  className={cn(
-                    'rounded-md px-2 py-0.5',
-                    exp._syncState === 'pending' ? 'bg-owed' : 'bg-destructive'
-                  )}
-                >
-                  <Text
-                    variant="mono"
-                    className={
-                      exp._syncState === 'pending'
-                        ? 'text-owed-foreground'
-                        : 'text-destructive-foreground'
-                    }
-                  >
-                    {exp._syncState === 'pending'
-                      ? 'WAITING TO SYNC'
-                      : exp._syncState === 'conflict'
-                        ? 'CONFLICT'
-                        : 'SYNC FAILED'}
+                {mySplit > 0 ? (
+                  <Text variant="muted" className={isDark ? 'text-primary' : undefined}>
+                    Your share: {formatPaise(mySplit)}
                   </Text>
-                </View>
-              ) : null}
+                ) : null}
+              </View>
+              <View className="items-end gap-0.5">
+                <Text
+                  variant="heading"
+                  style={{ fontVariant: ['tabular-nums'] }}
+                  className={exp.payment_source === 'kitty' ? 'text-owed' : 'text-foreground'}
+                >
+                  {formatPaise(exp.amount_paise)}
+                </Text>
+                {exp.is_personal ? (
+                  <Text variant="mono" className="text-muted-foreground">
+                    PERSONAL
+                  </Text>
+                ) : exp.split_mode === 'custom' && tripSplitStyle === 'per_expense' ? (
+                  <Text variant="mono" className="text-muted-foreground">
+                    CUSTOM
+                  </Text>
+                ) : null}
+                {exp._syncState ? (
+                  <View
+                    className={cn(
+                      'rounded-md px-2 py-0.5',
+                      exp._syncState === 'pending' ? 'bg-owed' : 'bg-destructive'
+                    )}
+                  >
+                    <Text
+                      variant="mono"
+                      className={
+                        exp._syncState === 'pending'
+                          ? 'text-owed-foreground'
+                          : 'text-destructive-foreground'
+                      }
+                    >
+                      {exp._syncState === 'pending'
+                        ? 'WAITING TO SYNC'
+                        : exp._syncState === 'conflict'
+                          ? 'CONFLICT'
+                          : 'SYNC FAILED'}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
             </View>
           </View>
         </Pressable>
@@ -382,47 +396,54 @@ export function ExpensesTab({
           !isDark && 'border-b border-border bg-card'
         )}
       >
-        <View className="flex-row items-start justify-between gap-3">
-          <View className="flex-1 gap-0.5">
-            <Text variant="label" className="text-primary">
-              Kitty deposit
-            </Text>
-            <Text variant="muted">
-              {memberName(k.contributor_id)} → held by {memberName(k.holder_id)} · {formatIsoDate(k.contribution_date)}
-            </Text>
-            {k.note ? <Text variant="muted">{k.note}</Text> : null}
-          </View>
-          <View className="items-end gap-1">
-            <Text
-              variant="heading"
-              style={{ fontVariant: ['tabular-nums'] }}
-              className="text-primary"
-            >
-              +{formatPaise(k.amount_paise)}
-            </Text>
-            {k._syncState ? (
-              <View
-                className={cn(
-                  'rounded-md px-2 py-0.5',
-                  k._syncState === 'pending' ? 'bg-owed' : 'bg-destructive'
-                )}
+        <View className="flex-row items-start gap-3">
+          {isDark ? (
+            <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-owed/40 bg-owed/15">
+              <PotIcon size={21} color={colors.owed} />
+            </View>
+          ) : null}
+          <View className="min-w-0 flex-1 flex-row items-start justify-between gap-3">
+            <View className="flex-1 gap-0.5">
+              <Text variant="label" className="text-primary">
+                Kitty deposit
+              </Text>
+              <Text variant="muted">
+                {memberName(k.contributor_id)} → held by {memberName(k.holder_id)} · {formatIsoDate(k.contribution_date)}
+              </Text>
+              {k.note ? <Text variant="muted">{k.note}</Text> : null}
+            </View>
+            <View className="items-end gap-1">
+              <Text
+                variant="heading"
+                style={{ fontVariant: ['tabular-nums'] }}
+                className="text-primary"
               >
-                <Text
-                  variant="mono"
-                  className={
-                    k._syncState === 'pending'
-                      ? 'text-owed-foreground'
-                      : 'text-destructive-foreground'
-                  }
+                +{formatPaise(k.amount_paise)}
+              </Text>
+              {k._syncState ? (
+                <View
+                  className={cn(
+                    'rounded-md px-2 py-0.5',
+                    k._syncState === 'pending' ? 'bg-owed' : 'bg-destructive'
+                  )}
                 >
-                  {k._syncState === 'pending'
-                    ? 'WAITING TO SYNC'
-                    : k._syncState === 'conflict'
-                      ? 'CONFLICT'
-                      : 'SYNC FAILED'}
-                </Text>
-              </View>
-            ) : null}
+                  <Text
+                    variant="mono"
+                    className={
+                      k._syncState === 'pending'
+                        ? 'text-owed-foreground'
+                        : 'text-destructive-foreground'
+                    }
+                  >
+                    {k._syncState === 'pending'
+                      ? 'WAITING TO SYNC'
+                      : k._syncState === 'conflict'
+                        ? 'CONFLICT'
+                        : 'SYNC FAILED'}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </View>
         </View>
       </Pressable>
@@ -529,6 +550,23 @@ export function ExpensesTab({
                   </View>
                 )}
 
+                {summary.tripTotalPaise > 0 ? (
+                  <View className="mt-1 h-2 flex-row overflow-hidden rounded-full bg-secondary/80">
+                    <View
+                      style={{
+                        width: `${Math.max(0, Math.min(100, Math.round((Math.max(0, summary.mySpentPaise) / summary.tripTotalPaise) * 100)))}%`,
+                      }}
+                      className="h-full bg-primary"
+                    />
+                    <View
+                      style={{
+                        width: `${Math.max(0, Math.min(100 - Math.round((Math.max(0, summary.mySpentPaise) / summary.tripTotalPaise) * 100), Math.round((Math.max(0, summary.mySharePaise) / summary.tripTotalPaise) * 100)))}%`,
+                      }}
+                      className="h-full bg-owed"
+                    />
+                  </View>
+                ) : null}
+
                 {summary.kittyContributedPaise > 0 || summary.kittySpentPaise > 0 ? (
                   <>
                     <CardDivider className="my-0" />
@@ -580,11 +618,20 @@ export function ExpensesTab({
                       Platform.OS === 'android' ? { color: colors.secondary } : undefined
                     }
                     className={cn(
-                      'min-h-12 items-center justify-center rounded-lg border',
+                      'min-h-12 flex-row items-center justify-center gap-1 border',
+                      isDark ? 'rounded-full' : 'rounded-lg',
                       useStackedSummary ? 'px-3.5' : 'flex-1 px-1 py-1.5',
                       selected ? 'border-primary bg-primary' : 'border-input bg-card'
                     )}
                   >
+                    {isDark && !selected && !useStackedSummary ? (
+                      <View
+                        className={cn(
+                          'h-1.5 w-1.5 shrink-0 rounded-full',
+                          f.value === 'paid_by_me' ? 'bg-primary' : 'bg-muted-foreground'
+                        )}
+                      />
+                    ) : null}
                     <Text
                       className={cn(
                         'text-center font-semibold',

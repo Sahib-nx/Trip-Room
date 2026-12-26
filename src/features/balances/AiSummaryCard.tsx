@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { SparklesIcon } from '@/components/AlpineIcons';
 import { GlassSpecularEdge } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -169,15 +170,43 @@ export function AiSummaryCard({
         )}
       >
         {isDark ? <GlassSpecularEdge variant="aurora" /> : null}
-        <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text variant="heading">Trip summary</Text>
-          <Button
-            label={isLoading ? 'Writing...' : summary ? 'Refresh summary' : 'Summarize with AI'}
-            variant="outline"
-            loading={isLoading}
-            disabled={isOffline}
-            onPress={onSummarize}
-          />
+        <View className="flex-row flex-wrap items-center justify-between gap-3">
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text variant="heading">Trip summary</Text>
+            <Text variant="muted">Get expense insights &amp; highlights</Text>
+          </View>
+          {isDark ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isLoading ? 'Writing summary' : summary ? 'Refresh summary' : 'Summarize with AI'
+              }
+              accessibilityState={{ disabled: isOffline || isLoading, busy: isLoading }}
+              disabled={isOffline || isLoading}
+              onPress={onSummarize}
+              android_ripple={
+                Platform.OS === 'android' ? { color: colors.secondary } : undefined
+              }
+              style={({ pressed }) => [
+                (isOffline || isLoading) && { opacity: 0.55 },
+                pressed && !isOffline && !isLoading && { opacity: 0.85 },
+              ]}
+              className="min-h-12 flex-row items-center gap-2 rounded-full border border-indigo-300/40 bg-white/10 px-4 py-2.5"
+            >
+              <SparklesIcon size={16} color={colors.primary} />
+              <Text variant="label" className="text-foreground">
+                {isLoading ? 'Writing...' : summary ? 'Refresh' : 'Summarize with AI'}
+              </Text>
+            </Pressable>
+          ) : (
+            <Button
+              label={isLoading ? 'Writing...' : summary ? 'Refresh summary' : 'Summarize with AI'}
+              variant="outline"
+              loading={isLoading}
+              disabled={isOffline}
+              onPress={onSummarize}
+            />
+          )}
         </View>
 
         {isOffline && !summary ? (

@@ -5,6 +5,12 @@ import { Redirect, useRouter } from 'expo-router';
 import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  ArrowRightIcon,
+  CalendarIcon,
+  MountainIcon,
+  PinIcon,
+} from '@/components/AlpineIcons';
 import { AppLogo } from '@/components/AppLogo';
 import { AlpineBackground, GlassCard } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
@@ -34,6 +40,9 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { supabaseEnv } from '@/lib/env';
 import { normalizeError } from '@/lib/errors';
+import { cn } from '@/lib/utils';
+
+const TRIP_COVER_ALPINE = require('../../assets/images/trip-cover-alpine.jpg');
 
 /**
  * Trips home screen (Phase 2).
@@ -149,30 +158,65 @@ export default function TripsHomeScreen() {
 
   function renderTripRow({ item }: { item: MyTripListItem }) {
     const content = (
-      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <View className="flex-1 min-w-44 gap-0.5">
-          <Text variant="heading">
-            {item.name}
-          </Text>
-          <Text variant="muted">
-            {formatTripType(item.trip_type)} · {formatDateRange(item.start_date, item.end_date)}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-1.5">
-          {item.ended_at ? (
-            <View className="rounded-md border border-border bg-background/60 px-2 py-1">
-              <Text variant="mono" className="text-muted-foreground">
-                ENDED
+      <View className="flex-row items-start gap-3">
+        {isDark ? (
+          <Image
+            source={TRIP_COVER_ALPINE}
+            style={{ width: 68, height: 68, borderRadius: 14 }}
+            contentFit="cover"
+            accessible={false}
+          />
+        ) : null}
+        <View className="min-w-0 flex-1 gap-1.5">
+          <View className="flex-row items-start justify-between gap-2">
+            <Text variant="heading" className="min-w-0 flex-1">
+              {item.name}
+            </Text>
+            {isDark ? (
+              <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/80">
+                <ArrowRightIcon size={14} color={colors.foreground} />
+              </View>
+            ) : null}
+          </View>
+          <View className="flex-row flex-wrap items-center gap-1.5">
+            <CalendarIcon size={13} color={colors.mutedForeground} />
+            <Text variant="muted" className="flex-shrink">
+              {formatTripType(item.trip_type)} · {formatDateRange(item.start_date, item.end_date)}
+            </Text>
+          </View>
+          <View className="flex-row flex-wrap items-center justify-between gap-1.5 pt-0.5">
+            <View className="flex-row flex-wrap items-center gap-1.5">
+              {item.myRole === 'admin' ? (
+                <View
+                  className={cn(
+                    'rounded-full border px-2.5 py-0.5',
+                    isDark ? 'border-primary/50 bg-primary/15' : 'border-transparent bg-secondary'
+                  )}
+                >
+                  <Text
+                    variant="mono"
+                    className={isDark ? 'text-primary' : 'text-secondary-foreground'}
+                  >
+                    ADMIN
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <View
+              className={cn(
+                'rounded-full border px-2.5 py-0.5',
+                item.ended_at
+                  ? 'border-border bg-background/60'
+                  : isDark
+                    ? 'border-border bg-secondary/80'
+                    : 'border-border bg-background'
+              )}
+            >
+              <Text variant="mono" className={item.ended_at ? 'text-muted-foreground' : 'text-foreground'}>
+                {item.ended_at ? 'ENDED' : 'Active'}
               </Text>
             </View>
-          ) : null}
-          {item.myRole === 'admin' ? (
-            <View className="rounded-md bg-secondary px-2.5 py-1">
-              <Text variant="mono" className="text-secondary-foreground">
-                ADMIN
-              </Text>
-            </View>
-          ) : null}
+          </View>
         </View>
       </View>
     );
@@ -242,16 +286,25 @@ export default function TripsHomeScreen() {
             {/* Top header */}
             <View className="flex-row items-center justify-between gap-3">
               <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
-                <AppLogo variant="badge" size={38} />
+                {isDark ? (
+                  <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/35 bg-primary/10">
+                    <MountainIcon size={22} color={colors.primary} />
+                  </View>
+                ) : (
+                  <AppLogo variant="badge" size={38} />
+                )}
                 <View className="min-w-0 flex-1 gap-0.5">
                   <Text variant="title">Trips</Text>
-                  {profile ? (
-                    <Text variant="muted">
-                      {profile.display_name} · @{profile.username}
-                    </Text>
-                  ) : (
-                    <Text variant="muted">Loading account...</Text>
-                  )}
+                  <View className="flex-row items-center gap-1">
+                    <PinIcon size={13} color={colors.mutedForeground} />
+                    {profile ? (
+                      <Text variant="muted" className="flex-shrink">
+                        {profile.display_name} · @{profile.username}
+                      </Text>
+                    ) : (
+                      <Text variant="muted">Loading account...</Text>
+                    )}
+                  </View>
                 </View>
               </View>
               <Pressable
@@ -313,18 +366,26 @@ export default function TripsHomeScreen() {
             ) : null}
 
             {profile ? (
-              <View className="flex-row gap-2.5">
-                <Button
-                  label="+ New trip"
-                  className="flex-1"
-                  onPress={() => router.push('/trips/new')}
-                />
-                <Button
-                  label="Join with code"
-                  variant="outline"
-                  className="flex-1"
-                  onPress={() => setJoinCodeOpen(true)}
-                />
+              <View className="gap-3">
+                <View className="flex-row gap-2.5">
+                  <Button
+                    label="+ New trip"
+                    className="flex-1"
+                    onPress={() => router.push('/trips/new')}
+                  />
+                  <Button
+                    label="Join with code"
+                    variant="outline"
+                    className="flex-1"
+                    onPress={() => setJoinCodeOpen(true)}
+                  />
+                </View>
+                <View className="flex-row items-center gap-1.5 pt-1">
+                  <Text variant="heading" className="text-foreground">
+                    Your trips
+                  </Text>
+                  <MountainIcon size={16} color={colors.mutedForeground} strokeWidth={1.7} />
+                </View>
               </View>
             ) : null}
 
