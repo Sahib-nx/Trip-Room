@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 
+import { GlassSheet } from '@/components/GlassSheet';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,11 +18,12 @@ export interface JoinWithCodeModalProps {
 }
 
 export function JoinWithCodeModal({ visible, onClose, onJoined }: JoinWithCodeModalProps) {
-  const insets = useSafeAreaInsets();
   const network = useNetworkStatus();
   const [rawCode, setRawCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isJoining, setIsJoining] = useState(false);
+
+  const isDirty = Boolean(rawCode.trim());
 
   async function handleJoin() {
     if (isJoining) return;
@@ -52,74 +53,64 @@ export function JoinWithCodeModal({ visible, onClose, onJoined }: JoinWithCodeMo
 
   function handleClose() {
     if (isJoining) return;
+    setRawCode('');
     setError(null);
     onClose();
   }
 
   return (
-    <Modal
+    <GlassSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={handleClose}
+      isDirty={isDirty}
+      isBusy={isJoining}
+      onClose={handleClose}
+      panelClassName="gap-4"
     >
-      <KeyboardAvoidingView
-        className="flex-1 justify-end bg-black/50"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View
-          accessibilityViewIsModal
-          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="gap-4 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
-        >
-          <View className="gap-1">
-            <Text variant="heading">Join with invite code</Text>
-            <Text variant="muted">
-              Enter the 8-character code shared by a trip admin (for example: ABCD-EFGH).
-            </Text>
-          </View>
+      <View className="gap-1">
+        <Text variant="heading">Join with invite code</Text>
+        <Text variant="muted">
+          Enter the 8-character code shared by a trip admin (for example: ABCD-EFGH).
+        </Text>
+      </View>
 
-          {network.isOffline ? (
-            <StatusBanner
-              tone="owed"
-              title="You are offline"
-              message="Reconnect to join a trip with a code."
-            />
-          ) : null}
+      {network.isOffline ? (
+        <StatusBanner
+          tone="owed"
+          title="You are offline"
+          message="Reconnect to join a trip with a code."
+        />
+      ) : null}
 
-          <Input
-            label="Invite code"
-            value={formatInviteCode(rawCode)}
-            onChangeText={(val) => {
-              setRawCode(normalizeInviteCode(val).slice(0, 8));
-              if (error) setError(null);
-            }}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={9}
-            placeholder="ABCD-EFGH"
-            error={error}
-            editable={!isJoining}
-          />
+      <Input
+        label="Invite code"
+        value={formatInviteCode(rawCode)}
+        onChangeText={(val) => {
+          setRawCode(normalizeInviteCode(val).slice(0, 8));
+          if (error) setError(null);
+        }}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={9}
+        placeholder="ABCD-EFGH"
+        error={error}
+        editable={!isJoining}
+      />
 
-          <View className="gap-2">
-            <Button
-              label={isJoining ? 'Joining...' : 'Join trip'}
-              size="lg"
-              loading={isJoining}
-              disabled={network.isOffline}
-              onPress={handleJoin}
-            />
-            <Button
-              label="Cancel"
-              variant="secondary"
-              disabled={isJoining}
-              onPress={handleClose}
-            />
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      <View className="gap-2">
+        <Button
+          label={isJoining ? 'Joining...' : 'Join trip'}
+          size="lg"
+          loading={isJoining}
+          disabled={network.isOffline}
+          onPress={handleJoin}
+        />
+        <Button
+          label="Cancel"
+          variant="secondary"
+          disabled={isJoining}
+          onPress={handleClose}
+        />
+      </View>
+    </GlassSheet>
   );
 }

@@ -1,11 +1,13 @@
-import { type ComponentRef, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { ArrowLeftIcon, UsersIcon } from '@/components/AlpineIcons';
-import { AlpineBackground, AuroraEmeraldPillFill, GlassBlurFill } from '@/components/GlassComponents';
+import { GLASS, GLASS_RIPPLE } from '@/components/GlassCard';
+import { AlpineBackground, AuroraEmeraldPillFill } from '@/components/GlassComponents';
+import { GlassSheet } from '@/components/GlassSheet';
 import { StackedMemberAvatars } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -40,7 +42,6 @@ export default function TripDetailScreen() {
   const network = useNetworkStatus();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
 
   const [activeTab, setActiveTab] = useState<TripTab>('checklist');
   const [addSheetOpen, setAddSheetOpen] = useState(false);
@@ -96,7 +97,7 @@ export default function TripDetailScreen() {
   }
 
   return (
-    <AlpineBackground blurTargetRef={blurTargetRef}>
+    <AlpineBackground>
     <SafeAreaView
       style={{ flex: 1, backgroundColor: 'transparent' }}
       edges={['top', 'left', 'right']}
@@ -112,29 +113,29 @@ export default function TripDetailScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back to Trips"
           onPress={() => router.back()}
-          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+          android_ripple={
+            Platform.OS === 'android'
+              ? isDark
+                ? GLASS_RIPPLE
+                : { color: colors.secondary, borderless: false }
+              : undefined
+          }
           style={({ pressed }) => [
             isDark && {
-              borderColor: 'rgba(255, 255, 255, 0.18)',
-              borderTopColor: 'rgba(255, 255, 255, 0.32)',
+              backgroundColor: GLASS.fill,
+              borderColor: GLASS.border,
               overflow: 'hidden',
-              ...(Platform.OS === 'web'
-                ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                : null),
             },
             pressed && { opacity: 0.7 },
           ]}
           className={cn(
-            'min-h-12 min-w-12 shrink-0 items-center justify-center',
+            'min-h-12 min-w-12 shrink-0 items-center justify-center overflow-hidden',
             isDark
               ? 'h-12 w-12 rounded-full border'
               : 'rounded-lg'
           )}
         >
-          {isDark ? <GlassBlurFill /> : null}
-          <View style={{ position: 'relative', zIndex: 1 }}>
-            <ArrowLeftIcon size={20} color={colors.foreground} />
-          </View>
+          <ArrowLeftIcon size={20} color={colors.foreground} />
         </Pressable>
 
         <View className="min-w-0 flex-1 gap-0.5 pt-1.5">
@@ -154,27 +155,29 @@ export default function TripDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel={memberCount > 0 ? `Members (${memberCount})` : 'Members'}
             onPress={openMembers}
-            android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+            android_ripple={
+              Platform.OS === 'android'
+                ? isDark
+                  ? GLASS_RIPPLE
+                  : { color: colors.secondary, borderless: false }
+                : undefined
+            }
             style={({ pressed }) => [
               isDark && {
-                borderColor: 'rgba(255, 255, 255, 0.18)',
-                borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                backgroundColor: GLASS.fill,
+                borderColor: GLASS.border,
                 overflow: 'hidden',
-                ...(Platform.OS === 'web'
-                  ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                  : null),
               },
               pressed && { opacity: 0.8 },
             ]}
             className={cn(
-              'min-h-12 flex-row items-center gap-2 border px-3',
+              'min-h-12 flex-row items-center gap-2 overflow-hidden border px-3',
               isDark
                 ? 'rounded-full'
                 : 'rounded-lg border-input bg-card'
             )}
           >
-            {isDark ? <GlassBlurFill /> : null}
-            <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
+            <View className="flex-row items-center gap-2">
               {memberCount > 0 ? (
                 <StackedMemberAvatars
                   members={members.map((m) => ({
@@ -203,12 +206,9 @@ export default function TripDetailScreen() {
         style={
           isDark
             ? {
-                borderColor: 'rgba(255, 255, 255, 0.18)',
-                borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                backgroundColor: GLASS.fill,
+                borderColor: GLASS.border,
                 overflow: 'hidden',
-                ...(Platform.OS === 'web'
-                  ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                  : null),
               }
             : undefined
         }
@@ -219,7 +219,6 @@ export default function TripDetailScreen() {
             : 'border-b border-border bg-card'
         )}
       >
-        {isDark ? <GlassBlurFill /> : null}
         {TABS.map((tab) => {
           const selected = activeTab === tab.key;
           return (
@@ -229,11 +228,14 @@ export default function TripDetailScreen() {
               accessibilityLabel={tab.label}
               accessibilityState={{ selected }}
               onPress={() => setActiveTab(tab.key)}
-              android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-              style={({ pressed }) => [
-                { position: 'relative', zIndex: 1 },
-                pressed && { opacity: 0.8 },
-              ]}
+              android_ripple={
+                Platform.OS === 'android'
+                  ? isDark
+                    ? GLASS_RIPPLE
+                    : { color: colors.secondary, borderless: false }
+                  : undefined
+              }
+              style={({ pressed }) => [pressed && { opacity: 0.8 }]}
               className={cn(
                 'min-h-12 flex-1 items-center justify-center overflow-hidden px-2',
                 isDark
@@ -348,7 +350,6 @@ export default function TripDetailScreen() {
           members={members}
           isAdmin={isAdmin}
           isOffline={network.isOffline}
-          blurTarget={blurTargetRef}
         />
       ) : (
         <ScrollView
@@ -407,56 +408,46 @@ export default function TripDetailScreen() {
         </View>
       ) : null}
 
-      <Modal
+      <GlassSheet
         visible={addSheetOpen}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setAddSheetOpen(false)}
+        onClose={() => setAddSheetOpen(false)}
+        panelClassName="gap-3"
       >
-        <View className="flex-1 justify-end bg-black/50">
-          <View
-            accessibilityViewIsModal
-            style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-            className="gap-3 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
-          >
-            <Text variant="heading">Add to {trip?.name ?? 'trip'}</Text>
-            <Button
-              label="Add expense"
-              size="lg"
-              onPress={() => {
-                setAddSheetOpen(false);
-                setActiveTab('expenses');
-                setAddExpenseOpen(true);
-              }}
-            />
-            <Button
-              label="Add kitty contribution"
-              variant="outline"
-              onPress={() => {
-                setAddSheetOpen(false);
-                setActiveTab('expenses');
-                setAddKittyOpen(true);
-              }}
-            />
-            <Button
-              label="Add checklist item"
-              variant="outline"
-              onPress={() => {
-                setAddSheetOpen(false);
-                setActiveTab('checklist');
-                setAddChecklistOpen(true);
-              }}
-            />
-            <Button label="Invite member" variant="outline" onPress={openMembers} />
-            <Button
-              label="Cancel"
-              variant="secondary"
-              onPress={() => setAddSheetOpen(false)}
-            />
-          </View>
-        </View>
-      </Modal>
+        <Text variant="heading">Add to {trip?.name ?? 'trip'}</Text>
+        <Button
+          label="Add expense"
+          size="lg"
+          onPress={() => {
+            setAddSheetOpen(false);
+            setActiveTab('expenses');
+            setAddExpenseOpen(true);
+          }}
+        />
+        <Button
+          label="Add kitty contribution"
+          variant="outline"
+          onPress={() => {
+            setAddSheetOpen(false);
+            setActiveTab('expenses');
+            setAddKittyOpen(true);
+          }}
+        />
+        <Button
+          label="Add checklist item"
+          variant="outline"
+          onPress={() => {
+            setAddSheetOpen(false);
+            setActiveTab('checklist');
+            setAddChecklistOpen(true);
+          }}
+        />
+        <Button label="Invite member" variant="outline" onPress={openMembers} />
+        <Button
+          label="Cancel"
+          variant="secondary"
+          onPress={() => setAddSheetOpen(false)}
+        />
+      </GlassSheet>
       <ConflictResolverModal
         visible={conflictModalOpen}
         entries={tripQueueEntries}

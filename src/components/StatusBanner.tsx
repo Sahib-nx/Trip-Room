@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 
+import { GLASS } from '@/components/GlassCard';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
 import { alpineColors } from '@/theme/alpineTheme';
@@ -35,7 +36,8 @@ const toneTitleClass: Record<StatusBannerTone, string> = {
 /**
  * Reusable inline offline/error/status banner with optional Retry action.
  * Uses alert accessibility semantics so screen readers announce important failures.
- * Dark mode uses crisp Alpine translucent glass tint with soft coloured hairline border.
+ * Dark mode: flat GLASS.fill + GLASS.border for info (no BlurView), preserving colour
+ * meaning for warning (`owed`), error (`destructive`), and success (`primary`).
  */
 export function StatusBanner({
   title,
@@ -55,16 +57,24 @@ export function StatusBanner({
         ? 'rgba(251, 191, 36, 0.10)'
         : tone === 'primary'
           ? 'rgba(52, 211, 153, 0.12)'
-          : alpineColors.glassSurface;
+          : GLASS.fill;
 
   return (
     <View
       accessibilityRole={tone === 'destructive' || tone === 'owed' ? 'alert' : 'summary'}
       accessibilityLiveRegion="polite"
-      style={isDark ? { backgroundColor: darkBg } : undefined}
+      style={
+        isDark
+          ? {
+              backgroundColor: darkBg,
+              borderRadius: GLASS.radius,
+              ...(tone === 'info' ? { borderColor: GLASS.border } : null),
+            }
+          : undefined
+      }
       className={cn(
         'gap-2 border p-4',
-        isDark ? 'rounded-2xl' : 'rounded-xl bg-card',
+        !isDark && 'rounded-xl bg-card',
         toneBorderClass[tone],
         className
       )}

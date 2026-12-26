@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -13,7 +12,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArrowLeftIcon } from '@/components/AlpineIcons';
 import { AppLogo } from '@/components/AppLogo';
-import { AlpineBackground, AuroraEmeraldPillFill, GlassBlurFill, innerGlassStyle } from '@/components/GlassComponents';
+import { GLASS, GLASS_RIPPLE } from '@/components/GlassCard';
+import { AlpineBackground, AuroraEmeraldPillFill, innerGlassStyle } from '@/components/GlassComponents';
+import { GlassDialog } from '@/components/GlassDialog';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -253,29 +254,29 @@ export default function ProfileScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back"
           onPress={() => router.back()}
-          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+          android_ripple={
+            Platform.OS === 'android'
+              ? isDark
+                ? GLASS_RIPPLE
+                : { color: colors.secondary, borderless: false }
+              : undefined
+          }
           style={({ pressed }) => [
             isDark && {
-              borderColor: 'rgba(255, 255, 255, 0.18)',
-              borderTopColor: 'rgba(255, 255, 255, 0.32)',
+              backgroundColor: GLASS.fill,
+              borderColor: GLASS.border,
               overflow: 'hidden',
-              ...(Platform.OS === 'web'
-                ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                : null),
             },
             pressed && { opacity: 0.7 },
           ]}
           className={cn(
-            'min-h-12 min-w-12 shrink-0 items-center justify-center',
+            'min-h-12 min-w-12 shrink-0 items-center justify-center overflow-hidden',
             isDark
               ? 'h-12 w-12 rounded-full border'
               : 'rounded-lg'
           )}
         >
-          {isDark ? <GlassBlurFill /> : null}
-          <View style={{ position: 'relative', zIndex: 1 }}>
-            <ArrowLeftIcon size={20} color={colors.foreground} />
-          </View>
+          <ArrowLeftIcon size={20} color={colors.foreground} />
         </Pressable>
         <Text variant="heading" className="min-w-0 flex-1">
           Profile
@@ -426,7 +427,11 @@ export default function ProfileScreen() {
                       accessibilityState={{ selected }}
                       onPress={() => setPreference(option.value)}
                       android_ripple={
-                        Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                        Platform.OS === 'android'
+                          ? isDark
+                            ? GLASS_RIPPLE
+                            : { color: colors.secondary, borderless: false }
+                          : undefined
                       }
                       style={({ pressed }) => [pressed && { opacity: 0.8 }]}
                       className={cn(
@@ -499,49 +504,40 @@ export default function ProfileScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <Modal
+      <GlassDialog
         visible={signOutWarningOpen}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setSignOutWarningOpen(false)}
+        isBusy={isSyncing || isSigningOut}
+        onClose={() => setSignOutWarningOpen(false)}
       >
-        <View className="flex-1 justify-center bg-black/50 px-5">
-          <View
-            accessibilityViewIsModal
-            className="gap-4 rounded-2xl border border-border bg-card p-5"
-          >
-            <Text variant="heading">Unsynced offline changes</Text>
-            <Text variant="muted">
-              You have {totalUnsyncedCount} change{totalUnsyncedCount === 1 ? '' : 's'} waiting to sync. Another account can never see or send them.
-            </Text>
-            {signOutSyncNote ? (
-              <StatusBanner tone="owed" title="Still unsynced" message={signOutSyncNote} />
-            ) : null}
-            <View className="gap-2">
-              <Button
-                label={isSyncing ? 'Syncing...' : 'Sync now'}
-                loading={isSyncing}
-                disabled={network.isOffline || isSigningOut}
-                onPress={() => void handleSyncBeforeSignOut()}
-              />
-              <Button
-                label="Delete and sign out"
-                variant="destructive"
-                loading={isSigningOut}
-                disabled={isSyncing}
-                onPress={() => void performSignOut(true)}
-              />
-              <Button
-                label="Cancel"
-                variant="secondary"
-                disabled={isSyncing || isSigningOut}
-                onPress={() => setSignOutWarningOpen(false)}
-              />
-            </View>
-          </View>
+        <Text variant="heading">Unsynced offline changes</Text>
+        <Text variant="muted">
+          You have {totalUnsyncedCount} change{totalUnsyncedCount === 1 ? '' : 's'} waiting to sync. Another account can never see or send them.
+        </Text>
+        {signOutSyncNote ? (
+          <StatusBanner tone="owed" title="Still unsynced" message={signOutSyncNote} />
+        ) : null}
+        <View className="gap-2">
+          <Button
+            label={isSyncing ? 'Syncing...' : 'Sync now'}
+            loading={isSyncing}
+            disabled={network.isOffline || isSigningOut}
+            onPress={() => void handleSyncBeforeSignOut()}
+          />
+          <Button
+            label="Delete and sign out"
+            variant="destructive"
+            loading={isSigningOut}
+            disabled={isSyncing}
+            onPress={() => void performSignOut(true)}
+          />
+          <Button
+            label="Cancel"
+            variant="secondary"
+            disabled={isSyncing || isSigningOut}
+            onPress={() => setSignOutWarningOpen(false)}
+          />
         </View>
-      </Modal>
+      </GlassDialog>
     </SafeAreaView>
     </AlpineBackground>
   );

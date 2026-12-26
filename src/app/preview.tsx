@@ -1,4 +1,4 @@
-import { type ComponentRef, useRef, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Image } from 'expo-image';
 import { Redirect } from 'expo-router';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -20,12 +20,10 @@ import {
   ShareIcon,
 } from '@/components/AlpineIcons';
 import { AppLogo } from '@/components/AppLogo';
-import { GlassCard as NewGlassCard } from '@/components/GlassCard';
+import { GLASS, GlassCard } from '@/components/GlassCard';
 import {
   AlpineBackground,
   AuroraEmeraldPillFill,
-  GlassBlurFill,
-  GlassCard,
   innerGlassStyle,
 } from '@/components/GlassComponents';
 import { MemberAvatar, StackedMemberAvatars } from '@/components/MemberAvatar';
@@ -124,14 +122,13 @@ export default function DevPreviewScreen() {
 function DevPreviewContent() {
   const { colors, isDark, preference, setPreference } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   const [screen, setScreen] = useState<PreviewScreen>('balances');
   const [expenseFilter, setExpenseFilter] = useState<'all' | 'paid_by_me' | 'from_kitty' | 'kitty'>('all');
   const [newTripType, setNewTripType] = useState<'trip' | 'trek' | 'camp'>('trip');
   const [showAi, setShowAi] = useState(false);
 
   return (
-    <AlpineBackground blurTargetRef={blurTargetRef}>
+    <AlpineBackground>
       <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }} edges={['top', 'left', 'right']}>
         {/* Fixed-height compact dev preview switcher bar (never expands on RN Web) */}
         <View
@@ -214,7 +211,7 @@ function DevPreviewContent() {
               <MountainIcon size={16} color={colors.mutedForeground} strokeWidth={1.7} />
             </View>
 
-            <GlassCard>
+            <GlassCard blur={false}>
               <View className="flex-row items-center gap-3.5">
                 {isDark ? (
                   <Image
@@ -289,21 +286,15 @@ function DevPreviewContent() {
                 style={
                   isDark
                     ? {
-                        borderColor: 'rgba(255, 255, 255, 0.18)',
-                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        backgroundColor: GLASS.fill,
+                        borderColor: GLASS.border,
                         overflow: 'hidden',
-                        ...(Platform.OS === 'web'
-                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                          : null),
                       }
                     : undefined
                 }
                 className={cn('min-h-12 min-w-12 shrink-0 items-center justify-center', isDark ? 'h-12 w-12 rounded-full border' : 'rounded-lg')}
               >
-                {isDark ? <GlassBlurFill /> : null}
-                <View style={{ position: 'relative', zIndex: 1 }}>
-                  <ArrowLeftIcon size={20} color={colors.foreground} />
-                </View>
+                <ArrowLeftIcon size={20} color={colors.foreground} />
               </View>
               <View className="min-w-0 flex-1 gap-0.5 pt-1.5">
                 <Text variant="heading">Lidwas</Text>
@@ -314,19 +305,15 @@ function DevPreviewContent() {
                 style={
                   isDark
                     ? {
-                        borderColor: 'rgba(255, 255, 255, 0.18)',
-                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        backgroundColor: GLASS.fill,
+                        borderColor: GLASS.border,
                         overflow: 'hidden',
-                        ...(Platform.OS === 'web'
-                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                          : null),
                       }
                     : undefined
                 }
                 className={cn('min-h-12 flex-row items-center gap-2 border px-3', isDark ? 'rounded-full' : 'rounded-lg border-input bg-card')}
               >
-                {isDark ? <GlassBlurFill /> : null}
-                <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
+                <View className="flex-row items-center gap-2">
                   <StackedMemberAvatars
                     members={[
                       { userId: 'dev', displayName: 'Dev Craft' },
@@ -345,18 +332,14 @@ function DevPreviewContent() {
               style={
                 isDark
                   ? {
-                      borderColor: 'rgba(255, 255, 255, 0.18)',
-                      borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                      backgroundColor: GLASS.fill,
+                      borderColor: GLASS.border,
                       overflow: 'hidden',
-                      ...(Platform.OS === 'web'
-                        ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                        : null),
                     }
                   : undefined
               }
               className={cn('flex-row', isDark ? 'mx-4 mb-2 rounded-full border p-1' : 'border-b border-border bg-card')}
             >
-              {isDark ? <GlassBlurFill /> : null}
               {(['checklist', 'expenses', 'balances'] as const).map((tab) => {
                 const selected = screen === tab;
                 const label = tab === 'checklist' ? 'Checklist' : tab === 'expenses' ? 'Expenses' : 'Balances';
@@ -386,7 +369,7 @@ function DevPreviewContent() {
 
             {screen === 'balances' ? (
               <ScrollView className="flex-1 bg-transparent" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 112 }}>
-                <NewGlassCard blurTarget={blurTargetRef}>
+                <GlassCard>
                   <CardContent className="gap-3">
                     <View className="items-center gap-1">
                       <Text
@@ -407,10 +390,10 @@ function DevPreviewContent() {
                       </View>
                     </View>
                   </CardContent>
-                </NewGlassCard>
+                </GlassCard>
 
                 <Text variant="label" className="text-muted-foreground">Members</Text>
-                <NewGlassCard blurTarget={blurTargetRef} style={{ padding: 0 }}>
+                <GlassCard style={{ padding: 0 }}>
                   {[
                     { name: 'You', status: 'Gets back ₹500.00', color: 'text-primary' },
                     { name: 'Dev Craft', status: 'Pays ₹500.00', color: 'text-owed' },
@@ -427,9 +410,9 @@ function DevPreviewContent() {
                       </View>
                     </View>
                   ))}
-                </NewGlassCard>
+                </GlassCard>
 
-                <NewGlassCard blurTarget={blurTargetRef} style={{ padding: 0 }}>
+                <GlassCard style={{ padding: 0 }}>
                   <View className="min-h-14 flex-row items-center justify-between gap-3 px-4 py-3.5">
                     <View className="min-w-0 flex-1 gap-0.5">
                       <Text variant="heading">How is this calculated?</Text>
@@ -440,7 +423,7 @@ function DevPreviewContent() {
                       <ChevronRightIcon size={14} color={colors.primary} />
                     </View>
                   </View>
-                </NewGlassCard>
+                </GlassCard>
 
                 <AiSummaryCard
                   summary={showAi ? SAMPLE_SUMMARY : null}
@@ -449,7 +432,6 @@ function DevPreviewContent() {
                   isOffline={false}
                   errorMessage={null}
                   onSummarize={() => setShowAi((v) => !v)}
-                  blurTarget={blurTargetRef}
                 />
               </ScrollView>
             ) : null}
@@ -498,11 +480,8 @@ function DevPreviewContent() {
                         style={[
                           { paddingHorizontal: 16, flexShrink: 0 },
                           isDark && !selected && {
-                            borderColor: 'rgba(255, 255, 255, 0.18)',
-                            borderTopColor: 'rgba(255, 255, 255, 0.32)',
-                            ...(Platform.OS === 'web'
-                              ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                              : null),
+                            backgroundColor: GLASS.fill,
+                            borderColor: GLASS.border,
                           },
                           isDark && selected && { borderColor: 'rgba(214, 255, 240, 0.45)' },
                         ]}
@@ -513,8 +492,7 @@ function DevPreviewContent() {
                         )}
                       >
                         {isDark && selected ? <AuroraEmeraldPillFill /> : null}
-                        {isDark && !selected ? <GlassBlurFill /> : null}
-                        <View style={isDark ? { position: 'relative', zIndex: 1 } : undefined} className="flex-row items-center gap-1.5">
+                        <View style={isDark && selected ? { position: 'relative', zIndex: 1 } : undefined} className="flex-row items-center gap-1.5">
                           {isDark && !selected ? (
                             <View className={cn('h-1.5 w-1.5 rounded-full', f.value === 'paid_by_me' ? 'bg-primary' : 'bg-muted-foreground')} />
                           ) : null}
@@ -531,7 +509,7 @@ function DevPreviewContent() {
                 </ScrollView>
 
                 {SAMPLE_EXPENSES.map((exp) => (
-                  <GlassCard key={exp.id} className="py-3.5">
+                  <GlassCard key={exp.id} blur={false} className="py-3.5">
                     <View className="flex-row items-center gap-3">
                       <MemberAvatar
                         name={exp.paid_by === 'sahib' ? 'Sahib' : 'Dev Craft'}
@@ -553,7 +531,7 @@ function DevPreviewContent() {
                   </GlassCard>
                 ))}
 
-                <GlassCard className="py-3.5">
+                <GlassCard blur={false} className="py-3.5">
                   <View className="flex-row items-center gap-3">
                     <MemberAvatar name="Dev Craft" size={42} highlightRing />
                     <View className="min-w-0 flex-1 gap-0.5">
@@ -576,7 +554,7 @@ function DevPreviewContent() {
                   { name: 'Camping tent', qty: 1, status: 'PACKED', who: 'Sahib' },
                   { name: 'Headlamps', qty: 2, status: 'NEEDED', who: null },
                 ].map((it) => (
-                  <GlassCard key={it.name} className="py-3.5">
+                  <GlassCard key={it.name} blur={false} className="py-3.5">
                     <View className="flex-row items-center gap-3">
                       <View className={cn('h-10 w-10 items-center justify-center rounded-xl border', it.status === 'PACKED' ? 'border-primary/50 bg-primary/15' : 'border-owed/40 bg-owed/15')}>
                         <CheckSquareIcon size={18} color={it.status === 'PACKED' ? colors.primary : colors.owed} />
@@ -630,21 +608,15 @@ function DevPreviewContent() {
                 style={
                   isDark
                     ? {
-                        borderColor: 'rgba(255, 255, 255, 0.18)',
-                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        backgroundColor: GLASS.fill,
+                        borderColor: GLASS.border,
                         overflow: 'hidden',
-                        ...(Platform.OS === 'web'
-                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                          : null),
                       }
                     : undefined
                 }
                 className={cn('min-h-12 min-w-12 items-center justify-center', isDark && 'h-12 w-12 rounded-full border')}
               >
-                {isDark ? <GlassBlurFill /> : null}
-                <View style={{ position: 'relative', zIndex: 1 }}>
-                  <ArrowLeftIcon size={20} color={colors.foreground} />
-                </View>
+                <ArrowLeftIcon size={20} color={colors.foreground} />
               </Pressable>
               <Text variant="heading">Members &amp; invite</Text>
             </View>
@@ -759,21 +731,15 @@ function DevPreviewContent() {
                 style={
                   isDark
                     ? {
-                        borderColor: 'rgba(255, 255, 255, 0.18)',
-                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        backgroundColor: GLASS.fill,
+                        borderColor: GLASS.border,
                         overflow: 'hidden',
-                        ...(Platform.OS === 'web'
-                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                          : null),
                       }
                     : undefined
                 }
                 className={cn('min-h-12 min-w-12 items-center justify-center', isDark && 'h-12 w-12 rounded-full border')}
               >
-                {isDark ? <GlassBlurFill /> : null}
-                <View style={{ position: 'relative', zIndex: 1 }}>
-                  <ArrowLeftIcon size={20} color={colors.foreground} />
-                </View>
+                <ArrowLeftIcon size={20} color={colors.foreground} />
               </Pressable>
               <Text variant="heading">New trip</Text>
             </View>
@@ -837,21 +803,15 @@ function DevPreviewContent() {
                 style={
                   isDark
                     ? {
-                        borderColor: 'rgba(255, 255, 255, 0.18)',
-                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        backgroundColor: GLASS.fill,
+                        borderColor: GLASS.border,
                         overflow: 'hidden',
-                        ...(Platform.OS === 'web'
-                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                          : null),
                       }
                     : undefined
                 }
                 className={cn('min-h-12 min-w-12 items-center justify-center', isDark && 'h-12 w-12 rounded-full border')}
               >
-                {isDark ? <GlassBlurFill /> : null}
-                <View style={{ position: 'relative', zIndex: 1 }}>
-                  <ArrowLeftIcon size={20} color={colors.foreground} />
-                </View>
+                <ArrowLeftIcon size={20} color={colors.foreground} />
               </Pressable>
               <Text variant="heading">Profile</Text>
             </View>

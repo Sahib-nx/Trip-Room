@@ -1,14 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlassDialog } from '@/components/GlassDialog';
+import { GlassSheet } from '@/components/GlassSheet';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -95,7 +93,6 @@ export function ExpenseFormModal({
   onDeleted,
   onLinkedPaymentCancelled,
 }: ExpenseFormModalProps) {
-  const insets = useSafeAreaInsets();
   const { enqueue } = useOfflineQueue();
 
   // Stable idempotency key reused across retries of a failed create so the expense
@@ -162,8 +159,17 @@ export function ExpenseFormModal({
   const [conflictSnapshot, setConflictSnapshot] = useState<ExpenseSnapshot | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const isDirty = Boolean(title.trim() || amountInput.trim() || partAmountInput.trim());
-  useTrackUnsavedChanges('expense-form', visible && isDirty);
+  const isFormDirty = existingExpense
+    ? title !== existingExpense.title ||
+      amountInput !== paiseToInputString(existingExpense.amount_paise) ||
+      expenseDate !== existingExpense.expense_date ||
+      isPersonal !== existingExpense.is_personal ||
+      paymentSource !== existingExpense.payment_source ||
+      paidBy !== existingExpense.paid_by ||
+      kittyHolderId !== existingExpense.kitty_holder_id
+    : Boolean(title.trim() || amountInput.trim() || partAmountInput.trim());
+  const isDirty = visible && isFormDirty;
+  useTrackUnsavedChanges('expense-form', isDirty);
 
   const parsedAmount = parseRupeesToPaise(amountInput);
   const parsedPartAmount = parseRupeesToPaise(partAmountInput);
@@ -651,22 +657,14 @@ export function ExpenseFormModal({
   }
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={isSaving ? undefined : onClose}
-    >
-      <KeyboardAvoidingView
-        className="flex-1 justify-end bg-black/50"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <>
+      <GlassSheet
+        visible={visible}
+        isDirty={isFormDirty}
+        isBusy={isSaving}
+        onClose={onClose}
+        panelClassName="max-h-[92%] gap-3"
       >
-        <View
-          accessibilityViewIsModal
-          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="max-h-[92%] gap-3 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
-        >
           <Text variant="heading">
             {existingExpense ? `Edit expense (v${expectedVersion})` : 'Add expense'}
           </Text>
@@ -1058,86 +1056,71 @@ export function ExpenseFormModal({
               />
             )}
           </View>
-        </View>
-      </KeyboardAvoidingView>
+      </GlassSheet>
 
       {/* Confirm overpayment modal */}
-      <Modal
+      <GlassDialog
         visible={overpaymentConfirmOpen}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setOverpaymentConfirmOpen(false)}
+        isBusy={isSaving}
+        onClose={() => setOverpaymentConfirmOpen(false)}
       >
-        <View className="flex-1 justify-center bg-black/50 px-5">
-          <View
-            accessibilityViewIsModal
-            className="gap-4 rounded-2xl border border-border bg-card p-5"
-          >
-            <Text variant="heading">Record more than owed?</Text>
-            <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
-              {partMemberId && parsedPartAmount !== null
-                ? `After this expense, ${memberName(partMemberId)} owes you ${formatPaise(projectedMemberOwesMePaise)}. Recording ${formatPaise(parsedPartAmount)} received will mean you owe them ${formatPaise(parsedPartAmount - projectedMemberOwesMePaise)}.`
-                : ''}
-            </Text>
-            <View className="flex-row gap-2.5">
-              <Button
-                label="Go back"
-                variant="secondary"
-                onPress={() => setOverpaymentConfirmOpen(false)}
-                className="flex-1"
-              />
-              <Button
-                label="Save anyway"
-                variant="owed"
-                onPress={() => {
-                  setOverpaymentConfirmOpen(false);
-                  void executeSave(true);
-                }}
-                className="flex-1"
-              />
-            </View>
-          </View>
+        <Text variant="heading">Record more than owed?</Text>
+        <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+          {partMemberId && parsedPartAmount !== null
+            ? `After this expense, ${memberName(partMemberId)} owes you ${formatPaise(projectedMemberOwesMePaise)}. Recording ${formatPaise(parsedPartAmount)} received will mean you owe them ${formatPaise(parsedPartAmount - projectedMemberOwesMePaise)}.`
+            : ''}
+        </Text>
+        <View className="flex-row gap-2.5">
+          <Button
+            label="Go back"
+            variant="secondary"
+            disabled={isSaving}
+            onPress={() => setOverpaymentConfirmOpen(false)}
+            className="flex-1"
+          />
+          <Button
+            label="Save anyway"
+            variant="owed"
+            disabled={isSaving}
+            onPress={() => {
+              setOverpaymentConfirmOpen(false);
+              void executeSave(true);
+            }}
+            className="flex-1"
+          />
         </View>
-      </Modal>
+      </GlassDialog>
 
       {/* Confirm cancelling linked recorded cash payment */}
-      <Modal
+      <GlassDialog
         visible={Boolean(confirmCancelLinked)}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setConfirmCancelLinked(null)}
+        isBusy={Boolean(cancellingLinkedId)}
+        onClose={() => setConfirmCancelLinked(null)}
       >
-        <View className="flex-1 justify-center bg-black/50 px-5">
-          <View
-            accessibilityViewIsModal
-            className="gap-4 rounded-2xl border border-border bg-card p-5"
-          >
-            <Text variant="heading">Cancel recorded payment?</Text>
-            <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
-              {confirmCancelLinked
-                ? `This cancels the ${formatPaise(confirmCancelLinked.amount_paise)} cash payment recorded from ${memberName(confirmCancelLinked.from_user_id)} and recalculates balances.`
-                : ''}
-            </Text>
-            <View className="flex-row gap-2.5">
-              <Button
-                label="Keep payment"
-                variant="secondary"
-                onPress={() => setConfirmCancelLinked(null)}
-                className="flex-1"
-              />
-              <Button
-                label="Cancel payment"
-                variant="destructive"
-                onPress={() => void handleCancelLinkedPayment()}
-                className="flex-1"
-              />
-            </View>
-          </View>
+        <Text variant="heading">Cancel recorded payment?</Text>
+        <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+          {confirmCancelLinked
+            ? `This cancels the ${formatPaise(confirmCancelLinked.amount_paise)} cash payment recorded from ${memberName(confirmCancelLinked.from_user_id)} and recalculates balances.`
+            : ''}
+        </Text>
+        <View className="flex-row gap-2.5">
+          <Button
+            label="Keep payment"
+            variant="secondary"
+            disabled={Boolean(cancellingLinkedId)}
+            onPress={() => setConfirmCancelLinked(null)}
+            className="flex-1"
+          />
+          <Button
+            label="Cancel payment"
+            variant="destructive"
+            loading={Boolean(cancellingLinkedId)}
+            onPress={() => void handleCancelLinkedPayment()}
+            className="flex-1"
+          />
         </View>
-      </Modal>
-    </Modal>
+      </GlassDialog>
+    </>
   );
 }
 
@@ -1164,7 +1147,6 @@ export function KittyFormModal({
   onSaved,
   onDeleted,
 }: KittyFormModalProps) {
-  const insets = useSafeAreaInsets();
   const { enqueue } = useOfflineQueue();
   const clientRequestIdRef = useRef<string>(generateClientRequestId('kitty'));
 
@@ -1188,7 +1170,14 @@ export function KittyFormModal({
   const [conflictSnapshot, setConflictSnapshot] = useState<KittySnapshot | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  useTrackUnsavedChanges('kitty-form', visible && Boolean(amountInput.trim() || note.trim()));
+  const isKittyDirty = existingContribution
+    ? amountInput !== paiseToInputString(existingContribution.amount_paise) ||
+      note !== (existingContribution.note ?? '') ||
+      contributionDate !== existingContribution.contribution_date ||
+      contributorId !== existingContribution.contributor_id ||
+      holderId !== existingContribution.holder_id
+    : Boolean(amountInput.trim() || note.trim());
+  useTrackUnsavedChanges('kitty-form', visible && isKittyDirty);
 
   function applyLatest(latest: KittySnapshot) {
     setExpectedVersion(latest.version);
@@ -1349,22 +1338,13 @@ export function KittyFormModal({
   }
 
   return (
-    <Modal
+    <GlassSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={isSaving ? undefined : onClose}
+      isDirty={isKittyDirty}
+      isBusy={isSaving}
+      onClose={onClose}
+      panelClassName="max-h-[90%] gap-3"
     >
-      <KeyboardAvoidingView
-        className="flex-1 justify-end bg-black/50"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View
-          accessibilityViewIsModal
-          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="max-h-[90%] gap-3 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
-        >
           <Text variant="heading">
             {existingContribution
               ? `Edit kitty deposit (v${expectedVersion})`
@@ -1514,8 +1494,6 @@ export function KittyFormModal({
               />
             )}
           </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </GlassSheet>
   );
 }

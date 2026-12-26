@@ -1,35 +1,25 @@
 import { View, type ViewProps } from 'react-native';
 
-import {
-  GlassSurface,
-  type GlassCardVariant,
-} from '@/components/GlassComponents';
+import { GlassCard } from '@/components/GlassCard';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
-import { alpineRadius } from '@/theme/alpineTheme';
 
 export interface CardProps extends ViewProps {
   className?: string;
-  variant?: GlassCardVariant;
 }
 
 /**
  * Shared Card surface:
  * - Light mode: Field Ledger flat warm-white surface with hairline border.
- * - Dark mode: unified `<GlassSurface>` (real `expo-blur` BlurView + milky frosted
- *   ice overlay + specular glass border; Web `backdropFilter: blur(20px) saturate(140%)`).
+ * - Dark mode: unified `<GlassCard>` (real blur on top-level cards; automatically flat when nested).
  */
-export function Card({ className, variant = 'default', style, children, ...props }: CardProps) {
+export function Card({ className, style, children, ...props }: CardProps) {
   const { isDark } = useAppTheme();
 
   if (!isDark) {
     return (
       <View
-        className={cn(
-          'rounded-xl border bg-card p-4',
-          variant === 'emerald' ? 'border-primary' : 'border-border',
-          className
-        )}
+        className={cn('rounded-xl border border-border bg-card p-4', className)}
         style={style}
         {...props}
       >
@@ -39,15 +29,9 @@ export function Card({ className, variant = 'default', style, children, ...props
   }
 
   return (
-    <GlassSurface
-      variant={variant}
-      borderRadius={alpineRadius.card}
-      className={cn('p-4', className)}
-      style={style}
-      {...props}
-    >
+    <GlassCard className={className} style={style}>
       {children}
-    </GlassSurface>
+    </GlassCard>
   );
 }
 

@@ -4,7 +4,6 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -22,7 +21,9 @@ import {
   LeaveIcon,
   ShareIcon,
 } from '@/components/AlpineIcons';
-import { AlpineBackground, AuroraEmeraldPillFill, GlassBlurFill, innerGlassStyle } from '@/components/GlassComponents';
+import { GLASS, GLASS_RIPPLE } from '@/components/GlassCard';
+import { AlpineBackground, AuroraEmeraldPillFill, innerGlassStyle } from '@/components/GlassComponents';
+import { GlassDialog } from '@/components/GlassDialog';
 import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -419,29 +420,29 @@ export default function TripMembersScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back"
           onPress={() => router.back()}
-          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+          android_ripple={
+            Platform.OS === 'android'
+              ? isDark
+                ? GLASS_RIPPLE
+                : { color: colors.secondary, borderless: false }
+              : undefined
+          }
           style={({ pressed }) => [
             isDark && {
-              borderColor: 'rgba(255, 255, 255, 0.18)',
-              borderTopColor: 'rgba(255, 255, 255, 0.32)',
+              backgroundColor: GLASS.fill,
+              borderColor: GLASS.border,
               overflow: 'hidden',
-              ...(Platform.OS === 'web'
-                ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                : null),
             },
             pressed && { opacity: 0.7 },
           ]}
           className={cn(
-            'min-h-12 min-w-12 shrink-0 items-center justify-center',
+            'min-h-12 min-w-12 shrink-0 items-center justify-center overflow-hidden',
             isDark
               ? 'h-12 w-12 rounded-full border'
               : 'rounded-lg'
           )}
         >
-          {isDark ? <GlassBlurFill /> : null}
-          <View style={{ position: 'relative', zIndex: 1 }}>
-            <ArrowLeftIcon size={20} color={colors.foreground} />
-          </View>
+          <ArrowLeftIcon size={20} color={colors.foreground} />
         </Pressable>
         <Text variant="heading" className="min-w-0 flex-1">
           Members &amp; invite
@@ -698,10 +699,14 @@ export default function TripMembersScreen() {
                         );
                       }}
                       android_ripple={
-                        Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                        Platform.OS === 'android'
+                          ? isDark
+                            ? GLASS_RIPPLE
+                            : { color: colors.secondary, borderless: false }
+                          : undefined
                       }
                       style={({ pressed }) => [pressed && { opacity: 0.7 }]}
-                      className="min-h-10 min-w-10 items-center justify-center rounded-full"
+                      className="min-h-10 min-w-10 items-center justify-center overflow-hidden rounded-full"
                     >
                       <CopyIcon size={18} color={colors.mutedForeground} />
                     </Pressable>
@@ -768,11 +773,15 @@ export default function TripMembersScreen() {
                           accessibilityState={{ selected }}
                           onPress={() => setExpiryHours(opt.hours)}
                           android_ripple={
-                            Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                            Platform.OS === 'android'
+                              ? isDark
+                                ? GLASS_RIPPLE
+                                : { color: colors.secondary, borderless: false }
+                              : undefined
                           }
                           style={({ pressed }) => [pressed && { opacity: 0.8 }]}
                           className={cn(
-                            'min-h-12 flex-1 items-center justify-center rounded-md px-2',
+                            'min-h-12 flex-1 items-center justify-center overflow-hidden rounded-md px-2',
                             selected ? 'bg-primary' : 'bg-transparent'
                           )}
                         >
@@ -844,137 +853,142 @@ export default function TripMembersScreen() {
       </KeyboardAvoidingView>
 
       {/* Pick next admin & leave atomically when caller is sole admin */}
-      <Modal
+      <GlassDialog
         visible={transferModalOpen}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setTransferModalOpen(false)}
+        isBusy={busyKey === 'transfer-leave'}
+        onClose={() => setTransferModalOpen(false)}
       >
-        <View className="flex-1 justify-center bg-black/50 px-5">
-          <View
-            accessibilityViewIsModal
-            className="max-h-[85%] gap-4 rounded-2xl border border-border bg-card p-5"
-          >
-            <Text variant="heading">Choose next admin before leaving</Text>
-            <Text variant="muted">
-              You are the only admin. Pick who should manage this trip after you leave. You can leave only if your balance is ₹0.00.
-            </Text>
+        <Text variant="heading">Choose next admin before leaving</Text>
+        <Text variant="muted">
+          You are the only admin. Pick who should manage this trip after you leave. You can leave only if your balance is ₹0.00.
+        </Text>
 
-            <ScrollView contentContainerClassName="gap-2">
-              {otherMembers.map((m) => {
-                const selected = selectedNewAdminId === m.user_id;
-                return (
-                  <Pressable
-                    key={m.user_id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    onPress={() => setSelectedNewAdminId(m.user_id)}
-                    className={cn(
-                      'min-h-12 flex-row items-center justify-between rounded-lg border px-3.5 py-2.5',
-                      selected ? 'border-primary bg-secondary' : 'border-input bg-card'
-                    )}
+        <ScrollView contentContainerClassName="gap-2">
+          {otherMembers.map((m) => {
+            const selected = selectedNewAdminId === m.user_id;
+            return (
+              <Pressable
+                key={m.user_id}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                onPress={() => setSelectedNewAdminId(m.user_id)}
+                android_ripple={
+                  Platform.OS === 'android'
+                    ? isDark
+                      ? GLASS_RIPPLE
+                      : { color: colors.secondary, borderless: false }
+                    : undefined
+                }
+                style={
+                  isDark
+                    ? {
+                        backgroundColor: selected ? 'rgba(82, 168, 132, 0.22)' : GLASS.fill,
+                        borderColor: selected ? colors.primary : GLASS.border,
+                      }
+                    : undefined
+                }
+                className={cn(
+                  'min-h-12 flex-row items-center justify-between overflow-hidden rounded-lg border px-3.5 py-2.5',
+                  !isDark && (selected ? 'border-primary bg-secondary' : 'border-input bg-card')
+                )}
+              >
+                <View className="flex-1">
+                  <Text
+                    variant="label"
+                    className={selected ? 'text-primary' : 'text-foreground'}
                   >
-                    <View className="flex-1">
-                      <Text
-                        variant="label"
-                        className={selected ? 'text-primary' : 'text-foreground'}
-                      >
-                        {m.display_name}
-                      </Text>
-                      <Text variant="muted">@{m.username}</Text>
-                    </View>
-                    {selected ? (
-                      <Text variant="mono" className="text-primary">
-                        SELECTED
-                      </Text>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+                    {m.display_name}
+                  </Text>
+                  <Text variant="muted">@{m.username}</Text>
+                </View>
+                {selected ? (
+                  <Text variant="mono" className="text-primary">
+                    SELECTED
+                  </Text>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
-            <View className="flex-row gap-2.5">
-              <Button
-                label="Cancel"
-                variant="secondary"
-                onPress={() => setTransferModalOpen(false)}
-                className="flex-1"
-              />
-              <Button
-                label="Transfer & leave"
-                variant="destructive"
-                disabled={!selectedNewAdminId || network.isOffline}
-                onPress={() => void handleConfirmTransferAndLeave()}
-                className="flex-1"
-              />
-            </View>
-          </View>
+        <View className="flex-row gap-2.5">
+          <Button
+            label="Cancel"
+            variant="secondary"
+            disabled={busyKey === 'transfer-leave'}
+            onPress={() => setTransferModalOpen(false)}
+            className="flex-1"
+          />
+          <Button
+            label="Transfer & leave"
+            variant="destructive"
+            loading={busyKey === 'transfer-leave'}
+            disabled={!selectedNewAdminId || network.isOffline || busyKey === 'transfer-leave'}
+            onPress={() => void handleConfirmTransferAndLeave()}
+            className="flex-1"
+          />
         </View>
-      </Modal>
+      </GlassDialog>
 
       {/* Delete trip for everyone (admin only; blocked if unsettled or pending payments exist) */}
-      <Modal
+      <GlassDialog
         visible={deleteModalOpen}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setDeleteModalOpen(false)}
+        isDirty={Boolean(deleteConfirmText)}
+        isBusy={busyKey === 'delete-trip'}
+        onClose={() => {
+          setDeleteModalOpen(false);
+          setDeleteConfirmText('');
+        }}
       >
-        <View className="flex-1 justify-center bg-black/50 px-5">
-          <View
-            accessibilityViewIsModal
-            className="gap-4 rounded-2xl border border-border bg-card p-5"
-          >
-            <Text variant="heading">Delete trip for everyone?</Text>
+        <Text variant="heading">Delete trip for everyone?</Text>
 
-            {deleteBlockedReason ? (
-              <StatusBanner
-                tone="owed"
-                title="Cannot delete yet"
-                message={deleteBlockedReason}
+        {deleteBlockedReason ? (
+          <StatusBanner
+            tone="owed"
+            title="Cannot delete yet"
+            message={deleteBlockedReason}
+          />
+        ) : (
+          <>
+            <Text variant="muted">
+              {isOnlyMember
+                ? 'This permanently deletes the trip, checklist, and expenses. This cannot be undone.'
+                : `This permanently deletes this trip, checklist, expenses, and history for all ${members.length} members. This cannot be undone.`}
+            </Text>
+            {needsDeleteTyping ? (
+              <Input
+                label="Type DELETE to confirm"
+                value={deleteConfirmText}
+                onChangeText={setDeleteConfirmText}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                placeholder="DELETE"
               />
-            ) : (
-              <>
-                <Text variant="muted">
-                  {isOnlyMember
-                    ? 'This permanently deletes the trip, checklist, and expenses. This cannot be undone.'
-                    : `This permanently deletes this trip, checklist, expenses, and history for all ${members.length} members. This cannot be undone.`}
-                </Text>
-                {needsDeleteTyping ? (
-                  <Input
-                    label="Type DELETE to confirm"
-                    value={deleteConfirmText}
-                    onChangeText={setDeleteConfirmText}
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    placeholder="DELETE"
-                  />
-                ) : null}
-              </>
-            )}
+            ) : null}
+          </>
+        )}
 
-            <View className="flex-row gap-2.5">
-              <Button
-                label="Cancel"
-                variant="secondary"
-                onPress={() => {
-                  setDeleteModalOpen(false);
-                  setDeleteConfirmText('');
-                }}
-                className="flex-1"
-              />
-              <Button
-                label="Delete trip"
-                variant="destructive"
-                disabled={!canConfirmDelete || network.isOffline}
-                onPress={() => void handleConfirmDeleteTrip()}
-                className="flex-1"
-              />
-            </View>
-          </View>
+        <View className="flex-row gap-2.5">
+          <Button
+            label="Cancel"
+            variant="secondary"
+            disabled={busyKey === 'delete-trip'}
+            onPress={() => {
+              setDeleteModalOpen(false);
+              setDeleteConfirmText('');
+            }}
+            className="flex-1"
+          />
+          <Button
+            label="Delete trip"
+            variant="destructive"
+            loading={busyKey === 'delete-trip'}
+            disabled={!canConfirmDelete || network.isOffline || busyKey === 'delete-trip'}
+            onPress={() => void handleConfirmDeleteTrip()}
+            className="flex-1"
+          />
         </View>
-      </Modal>
+      </GlassDialog>
 
     </SafeAreaView>
     </AlpineBackground>

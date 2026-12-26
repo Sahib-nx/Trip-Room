@@ -12,7 +12,8 @@ import {
   PinIcon,
 } from '@/components/AlpineIcons';
 import { AppLogo } from '@/components/AppLogo';
-import { AlpineBackground, GlassCard } from '@/components/GlassComponents';
+import { GLASS_RIPPLE, GlassCard } from '@/components/GlassCard';
+import { AlpineBackground } from '@/components/GlassComponents';
 import { StackedMemberAvatars } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -273,16 +274,17 @@ export default function TripsHomeScreen() {
 
     if (isDark) {
       return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${item.name}, ${formatTripType(item.trip_type)}, ${formatDateRange(item.start_date, item.end_date)}`}
-          onPress={() => router.push({ pathname: '/trip/[tripId]', params: { tripId: item.id } })}
-          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-          style={({ pressed }) => [pressed && { opacity: 0.85 }]}
-          className="mb-2.5"
-        >
-          <GlassCard>{content}</GlassCard>
-        </Pressable>
+        <View className="mb-2.5 overflow-hidden rounded-[14px]">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${item.name}, ${formatTripType(item.trip_type)}, ${formatDateRange(item.start_date, item.end_date)}`}
+            onPress={() => router.push({ pathname: '/trip/[tripId]', params: { tripId: item.id } })}
+            android_ripple={Platform.OS === 'android' ? GLASS_RIPPLE : undefined}
+            style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+          >
+            <GlassCard blur={false}>{content}</GlassCard>
+          </Pressable>
+        </View>
       );
     }
 
@@ -363,7 +365,11 @@ export default function TripsHomeScreen() {
                 accessibilityLabel="Open profile settings"
                 onPress={() => router.push('/profile')}
                 android_ripple={
-                  Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                  Platform.OS === 'android'
+                    ? isDark
+                      ? GLASS_RIPPLE
+                      : { color: colors.secondary, borderless: false }
+                    : undefined
                 }
                 style={({ pressed }) => [
                   isDark && {

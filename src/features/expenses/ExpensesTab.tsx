@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 
-import { AuroraEmeraldPillFill, GlassBlurFill } from '@/components/GlassComponents';
+import { GLASS, GLASS_RIPPLE } from '@/components/GlassCard';
+import { AuroraEmeraldPillFill } from '@/components/GlassComponents';
 import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -306,29 +307,29 @@ export function ExpensesTab({
           disabled={isEnded}
           onPress={isEnded ? undefined : () => setEditingExpense(exp)}
           android_ripple={
-            !isEnded && Platform.OS === 'android' ? { color: colors.secondary } : undefined
+            !isEnded && Platform.OS === 'android'
+              ? isDark
+                ? GLASS_RIPPLE
+                : { color: colors.secondary, borderless: false }
+              : undefined
           }
           style={({ pressed }) => [
             isDark && {
-              borderColor: 'rgba(255, 255, 255, 0.18)',
-              borderTopColor: 'rgba(255, 255, 255, 0.32)',
+              backgroundColor: GLASS.fill,
+              borderColor: GLASS.border,
               borderWidth: 1,
-              borderRadius: 16,
+              borderRadius: GLASS.radius,
               marginBottom: 8,
               overflow: 'hidden',
-              ...(Platform.OS === 'web'
-                ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                : null),
             },
             pressed && !isEnded && { opacity: 0.85 },
           ]}
           className={cn(
-            'px-4 py-3.5',
+            'overflow-hidden px-4 py-3.5',
             !isDark && 'border-b border-border bg-card'
           )}
         >
-          {isDark ? <GlassBlurFill /> : null}
-          <View style={isDark ? { position: 'relative', zIndex: 1 } : undefined} className="flex-row items-center gap-3">
+          <View className="flex-row items-center gap-3">
             <MemberAvatar
               name={payerAvatar.name}
               avatarPath={payerAvatar.avatarPath}
@@ -405,29 +406,29 @@ export function ExpensesTab({
         disabled={isEnded}
         onPress={isEnded ? undefined : () => setEditingKitty(k)}
         android_ripple={
-          !isEnded && Platform.OS === 'android' ? { color: colors.secondary } : undefined
+          !isEnded && Platform.OS === 'android'
+            ? isDark
+              ? GLASS_RIPPLE
+              : { color: colors.secondary, borderless: false }
+            : undefined
         }
         style={({ pressed }) => [
           isDark && {
-            borderColor: 'rgba(255, 255, 255, 0.18)',
-            borderTopColor: 'rgba(255, 255, 255, 0.32)',
+            backgroundColor: GLASS.fill,
+            borderColor: GLASS.border,
             borderWidth: 1,
-            borderRadius: 16,
+            borderRadius: GLASS.radius,
             marginBottom: 8,
             overflow: 'hidden',
-            ...(Platform.OS === 'web'
-              ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-              : null),
           },
           pressed && !isEnded && { opacity: 0.85 },
         ]}
         className={cn(
-          'px-4 py-3.5',
+          'overflow-hidden px-4 py-3.5',
           !isDark && 'border-b border-border bg-card'
         )}
       >
-        {isDark ? <GlassBlurFill /> : null}
-        <View style={isDark ? { position: 'relative', zIndex: 1 } : undefined} className="flex-row items-center gap-3">
+        <View className="flex-row items-center gap-3">
           <MemberAvatar
             name={contributorAvatar.name}
             avatarPath={contributorAvatar.avatarPath}
@@ -647,16 +648,17 @@ export function ExpensesTab({
                     accessibilityState={{ selected }}
                     onPress={() => setFilter(f.value)}
                     android_ripple={
-                      Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                      Platform.OS === 'android'
+                        ? isDark
+                          ? GLASS_RIPPLE
+                          : { color: colors.secondary, borderless: false }
+                        : undefined
                     }
                     style={[
                       { paddingHorizontal: 16, flexShrink: 0 },
                       isDark && !selected && {
-                        borderColor: 'rgba(255, 255, 255, 0.18)',
-                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
-                        ...(Platform.OS === 'web'
-                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
-                          : null),
+                        backgroundColor: GLASS.fill,
+                        borderColor: GLASS.border,
                       },
                       isDark && selected && {
                         borderColor: 'rgba(214, 255, 240, 0.45)',
@@ -675,9 +677,8 @@ export function ExpensesTab({
                     )}
                   >
                     {isDark && selected ? <AuroraEmeraldPillFill /> : null}
-                    {isDark && !selected ? <GlassBlurFill /> : null}
                     <View
-                      style={isDark ? { position: 'relative', zIndex: 1 } : undefined}
+                      style={isDark && selected ? { position: 'relative', zIndex: 1 } : undefined}
                       className="flex-row items-center gap-1.5"
                     >
                       {isDark && !selected ? (

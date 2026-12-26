@@ -5,11 +5,11 @@ import {
   StyleSheet,
   View,
   type PressableProps,
-  type ViewStyle,
 } from 'react-native';
 import { cva, type VariantProps } from 'class-variance-authority';
 
-import { AuroraEmeraldPillFill, GlassBlurFill } from '@/components/GlassComponents';
+import { GLASS, GLASS_RIPPLE } from '@/components/GlassCard';
+import { AuroraEmeraldPillFill } from '@/components/GlassComponents';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
 import { alpineColors } from '@/theme/alpineTheme';
@@ -63,10 +63,11 @@ export interface ButtonProps
 
 /**
  * Shared Button primitive:
- * - Light mode: crisp Trail Field Ledger rounded buttons.
- * - Dark mode: glassmorphic mint-to-emerald `expo-linear-gradient` pill
- *   (['#4C9A82', '#5BB898', '#6BD3B0']), border rgba(214,255,240,0.45), #6BD3B0 glow,
- *   white semibold text (#FFFFFF, fontWeight '600').
+ * - Light mode: crisp Trail Field Ledger rounded buttons (unchanged).
+ * - Dark mode:
+ *   - `default`: mint-to-emerald gradient pill CTA
+ *   - `outline` & `secondary`: flat GLASS.fill + GLASS.border pill (no BlurView)
+ *   - `destructive`: preserves danger colour tint & border
  * - Guarantees >=48dp touch target, <100ms feedback, and double-tap blocking when loading/disabled.
  */
 export function Button({
@@ -109,10 +110,15 @@ export function Button({
       onPress={isBlocked ? undefined : onPress}
       android_ripple={
         Platform.OS === 'android'
-          ? {
-              color:
-                variant === 'outline' ? colors.secondary : 'rgba(255,255,255,0.22)',
-            }
+          ? isDark
+            ? useDarkEmeraldGradient
+              ? { color: 'rgba(255,255,255,0.22)', borderless: false }
+              : GLASS_RIPPLE
+            : {
+                color:
+                  variant === 'outline' ? colors.secondary : 'rgba(255,255,255,0.22)',
+                borderless: false,
+              }
           : undefined
       }
       style={({ pressed }) => [
@@ -125,7 +131,7 @@ export function Button({
       ]}
       className={cn(
         buttonVariants({ variant, size }),
-        !isDark && 'rounded-lg',
+        !isDark && 'overflow-hidden rounded-lg',
         useDarkEmeraldGradient && 'overflow-hidden bg-transparent',
         useDarkGlassOutline && 'border bg-transparent',
         useDarkGlassDanger && 'border bg-transparent',
@@ -135,13 +141,8 @@ export function Button({
       {...props}
     >
       {useDarkEmeraldGradient ? <AuroraEmeraldPillFill /> : null}
-      {useDarkGlassOutline ? <GlassBlurFill /> : null}
       <View
-        style={
-          useDarkEmeraldGradient || useDarkGlassOutline
-            ? { position: 'relative', zIndex: 1 }
-            : undefined
-        }
+        style={useDarkEmeraldGradient ? { position: 'relative', zIndex: 1 } : undefined}
         className="flex-row items-center justify-center gap-2"
       >
         {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
@@ -184,14 +185,8 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   darkOutline: {
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    borderTopColor: 'rgba(255, 255, 255, 0.32)',
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(20px) saturate(140%)',
-          WebkitBackdropFilter: 'blur(20px) saturate(140%)',
-        } as unknown as ViewStyle)
-      : null),
+    backgroundColor: GLASS.fill,
+    borderColor: GLASS.border,
   },
   darkDanger: {
     backgroundColor: alpineColors.dangerBg,

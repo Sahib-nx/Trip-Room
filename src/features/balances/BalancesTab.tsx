@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode
 import * as Clipboard from 'expo-clipboard';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -12,11 +10,12 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArrowRightIcon, ChevronRightIcon } from '@/components/AlpineIcons';
-import { GlassCard } from '@/components/GlassCard';
+import { GLASS_RIPPLE, GlassCard } from '@/components/GlassCard';
 import { innerGlassStyle, InsideGlassContext } from '@/components/GlassComponents';
+import { GlassDialog } from '@/components/GlassDialog';
+import { GlassSheet } from '@/components/GlassSheet';
 import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -835,14 +834,18 @@ export function BalancesTab({
                                 disabled={isOffline}
                                 onPress={() => setPaymentSheet({ mode: 'receive_cash', transfer })}
                                 android_ripple={
-                                  Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                                  Platform.OS === 'android'
+                                    ? isDark
+                                      ? GLASS_RIPPLE
+                                      : { color: colors.secondary, borderless: false }
+                                    : undefined
                                 }
                                 style={({ pressed }) => [
                                   innerGlassStyle,
                                   isOffline && { opacity: 0.55 },
                                   pressed && !isOffline && { opacity: 0.85 },
                                 ]}
-                                className="min-h-12 flex-row items-center gap-2 rounded-full px-5 py-2.5"
+                                className="min-h-12 flex-row items-center gap-2 overflow-hidden rounded-full px-5 py-2.5"
                               >
                                 <Text variant="label" className="text-foreground">
                                   Mark cash received
@@ -1029,7 +1032,11 @@ export function BalancesTab({
                       accessibilityState={{ expanded: isExpanded }}
                       onPress={() => toggleMemberExpanded(row.userId)}
                       android_ripple={
-                        Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                        Platform.OS === 'android'
+                          ? isDark
+                            ? GLASS_RIPPLE
+                            : { color: colors.secondary, borderless: false }
+                          : undefined
                       }
                       style={({ pressed }) => [pressed && { opacity: 0.8 }]}
                       className="min-h-14 flex-row items-center gap-3 px-4 py-3"
@@ -1108,7 +1115,13 @@ export function BalancesTab({
               accessibilityLabel={`How is this calculated? Total spent ${formatPaise(breakdown.tripTotalPaise)}`}
               accessibilityState={{ expanded: calcExpanded }}
               onPress={() => setCalcExpanded((prev) => !prev)}
-              android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+              android_ripple={
+                Platform.OS === 'android'
+                  ? isDark
+                    ? GLASS_RIPPLE
+                    : { color: colors.secondary, borderless: false }
+                  : undefined
+              }
               style={({ pressed }) => [pressed && { opacity: 0.8 }]}
               className="min-h-14 flex-row items-center justify-between gap-3 px-4 py-3.5"
             >
@@ -1314,124 +1327,103 @@ export function BalancesTab({
       ) : null}
 
       {/* Confirm cancel recorded cash payment modal */}
-      <Modal
+      <GlassDialog
         visible={Boolean(confirmCancelCashTarget)}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setConfirmCancelCashTarget(null)}
+        isBusy={Boolean(busySettlementId)}
+        onClose={() => setConfirmCancelCashTarget(null)}
       >
-        <View className="flex-1 justify-center bg-black/50 px-5">
-          <View
-            accessibilityViewIsModal
-            className="gap-4 rounded-2xl border border-border bg-card p-5"
-          >
-            <Text variant="heading">Cancel recorded payment?</Text>
-            <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
-              {confirmCancelCashTarget
-                ? `This cancels the ${formatPaise(confirmCancelCashTarget.amount_paise)} cash payment recorded from ${getPlainName(confirmCancelCashTarget.from_user_id)} and recalculates balances.`
-                : ''}
-            </Text>
-            <View className="flex-row gap-2.5">
-              <Button
-                label="Keep payment"
-                variant="secondary"
-                onPress={() => setConfirmCancelCashTarget(null)}
-                className="flex-1"
-              />
-              <Button
-                label="Cancel payment"
-                variant="destructive"
-                onPress={() => void handleConfirmCancelRecordedCash()}
-                className="flex-1"
-              />
-            </View>
-          </View>
+        <Text variant="heading">Cancel recorded payment?</Text>
+        <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+          {confirmCancelCashTarget
+            ? `This cancels the ${formatPaise(confirmCancelCashTarget.amount_paise)} cash payment recorded from ${getPlainName(confirmCancelCashTarget.from_user_id)} and recalculates balances.`
+            : ''}
+        </Text>
+        <View className="flex-row gap-2.5">
+          <Button
+            label="Keep payment"
+            variant="secondary"
+            disabled={Boolean(busySettlementId)}
+            onPress={() => setConfirmCancelCashTarget(null)}
+            className="flex-1"
+          />
+          <Button
+            label="Cancel payment"
+            variant="destructive"
+            loading={Boolean(busySettlementId)}
+            onPress={() => void handleConfirmCancelRecordedCash()}
+            className="flex-1"
+          />
         </View>
-      </Modal>
+      </GlassDialog>
 
       {/* Confirm cancel pending payment modal */}
-      <Modal
+      <GlassDialog
         visible={Boolean(confirmCancelTarget)}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setConfirmCancelTarget(null)}
+        isBusy={Boolean(busySettlementId)}
+        onClose={() => setConfirmCancelTarget(null)}
       >
-        <View className="flex-1 justify-center bg-black/50 px-5">
-          <View
-            accessibilityViewIsModal
-            className="gap-4 rounded-2xl border border-border bg-card p-5"
-          >
-            <Text variant="heading">Cancel pending payment?</Text>
-            <Text variant="muted">
-              {confirmCancelTarget
-                ? `This cancels your ${formatPaise(confirmCancelTarget.amount_paise)} payment to ${getPlainName(confirmCancelTarget.to_user_id)}. Only cancel if you did not send the money.`
-                : ''}
-            </Text>
-            <View className="flex-row gap-2.5">
-              <Button
-                label="Keep pending"
-                variant="secondary"
-                onPress={() => setConfirmCancelTarget(null)}
-                className="flex-1"
-              />
-              <Button
-                label="Cancel payment"
-                variant="destructive"
-                onPress={() => void handleConfirmCancel()}
-                className="flex-1"
-              />
-            </View>
-          </View>
+        <Text variant="heading">Cancel pending payment?</Text>
+        <Text variant="muted">
+          {confirmCancelTarget
+            ? `This cancels your ${formatPaise(confirmCancelTarget.amount_paise)} payment to ${getPlainName(confirmCancelTarget.to_user_id)}. Only cancel if you did not send the money.`
+            : ''}
+        </Text>
+        <View className="flex-row gap-2.5">
+          <Button
+            label="Keep pending"
+            variant="secondary"
+            disabled={Boolean(busySettlementId)}
+            onPress={() => setConfirmCancelTarget(null)}
+            className="flex-1"
+          />
+          <Button
+            label="Cancel payment"
+            variant="destructive"
+            loading={Boolean(busySettlementId)}
+            onPress={() => void handleConfirmCancel()}
+            className="flex-1"
+          />
         </View>
-      </Modal>
+      </GlassDialog>
 
       {/* Confirm End / Reopen trip modal */}
-      <Modal
+      <GlassDialog
         visible={Boolean(tripStateModal)}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setTripStateModal(null)}
+        isBusy={isChangingTripState}
+        onClose={() => setTripStateModal(null)}
       >
-        <View className="flex-1 justify-center bg-black/50 px-5">
-          <View
-            accessibilityViewIsModal
-            className="gap-4 rounded-2xl border border-border bg-card p-5"
-          >
-            <Text variant="heading">
-              {tripStateModal === 'end' ? 'End this trip?' : 'Reopen this trip?'}
-            </Text>
-            <Text variant="muted">
-              {tripStateModal === 'end'
-                ? 'New or edited checklist items, expenses, and kitty deposits will be blocked. Members can still settle up and confirm payments. You can reopen the trip anytime.\n\nNote: Other members may have offline changes that have not synced yet. Once ended, those changes will be blocked until you reopen the trip.'
-                : 'Members will be able to add and edit checklist items, expenses, and kitty deposits again.'}
-            </Text>
-            {tripStateModal === 'end' && tripQueueCounts.total > 0 ? (
-              <StatusBanner
-                tone="owed"
-                title="Unsynced changes on this phone"
-                message={`You have ${tripQueueCounts.total} change${tripQueueCounts.total === 1 ? '' : 's'} waiting to sync for this trip. Sync first before ending so they are saved.`}
-              />
-            ) : null}
-            <View className="flex-row gap-2.5">
-              <Button
-                label="Cancel"
-                variant="secondary"
-                onPress={() => setTripStateModal(null)}
-                className="flex-1"
-              />
-              <Button
-                label={tripStateModal === 'end' ? 'End trip' : 'Reopen trip'}
-                variant={tripStateModal === 'end' ? 'owed' : 'default'}
-                onPress={() => void handleTripStateConfirm()}
-                className="flex-1"
-              />
-            </View>
-          </View>
+        <Text variant="heading">
+          {tripStateModal === 'end' ? 'End this trip?' : 'Reopen this trip?'}
+        </Text>
+        <Text variant="muted">
+          {tripStateModal === 'end'
+            ? 'New or edited checklist items, expenses, and kitty deposits will be blocked. Members can still settle up and confirm payments. You can reopen the trip anytime.\n\nNote: Other members may have offline changes that have not synced yet. Once ended, those changes will be blocked until you reopen the trip.'
+            : 'Members will be able to add and edit checklist items, expenses, and kitty deposits again.'}
+        </Text>
+        {tripStateModal === 'end' && tripQueueCounts.total > 0 ? (
+          <StatusBanner
+            tone="owed"
+            title="Unsynced changes on this phone"
+            message={`You have ${tripQueueCounts.total} change${tripQueueCounts.total === 1 ? '' : 's'} waiting to sync for this trip. Sync first before ending so they are saved.`}
+          />
+        ) : null}
+        <View className="flex-row gap-2.5">
+          <Button
+            label="Cancel"
+            variant="secondary"
+            disabled={isChangingTripState}
+            onPress={() => setTripStateModal(null)}
+            className="flex-1"
+          />
+          <Button
+            label={tripStateModal === 'end' ? 'End trip' : 'Reopen trip'}
+            variant={tripStateModal === 'end' ? 'owed' : 'default'}
+            loading={isChangingTripState}
+            onPress={() => void handleTripStateConfirm()}
+            className="flex-1"
+          />
         </View>
-      </Modal>
+      </GlassDialog>
     </View>
   );
 }
@@ -1457,19 +1449,19 @@ function RecordSettlementModal({
   onClose,
   onSaved,
 }: RecordSettlementModalProps) {
-  const insets = useSafeAreaInsets();
   const clientRequestIdRef = useRef<string>(generateClientRequestId('stl'));
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [amountInput, setAmountInput] = useState(
-    paiseToInputString(transfer.remainingToPayPaise)
-  );
-  const [note, setNote] = useState(mode === 'receive_cash' ? 'Cash' : '');
+  const initialAmount = paiseToInputString(transfer.remainingToPayPaise);
+  const initialNote = mode === 'receive_cash' ? 'Cash' : '';
+  const [amountInput, setAmountInput] = useState(initialAmount);
+  const [note, setNote] = useState(initialNote);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  useTrackUnsavedChanges('settlement-form', Boolean(amountInput.trim() || note.trim()));
+  const isDirty = amountInput !== initialAmount || note !== initialNote;
+  useTrackUnsavedChanges('settlement-form', isDirty);
 
   useEffect(() => {
     return () => {
@@ -1537,107 +1529,94 @@ function RecordSettlementModal({
   }
 
   return (
-    <Modal
+    <GlassSheet
       visible
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={() => {
-        if (!isSaving) onClose();
-      }}
+      isDirty={isDirty}
+      isBusy={isSaving}
+      onClose={onClose}
+      panelClassName="max-h-[90%] gap-4"
     >
-      <KeyboardAvoidingView
-        className="flex-1 justify-end bg-black/50"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <Text variant="heading">
+        {mode === 'pay'
+          ? `Mark payment to ${counterpartyName}`
+          : `Mark received from ${counterpartyName}`}
+      </Text>
+
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-4 pb-2"
       >
-        <View
-          accessibilityViewIsModal
-          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="max-h-[90%] gap-4 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
-        >
-          <Text variant="heading">
-            {mode === 'pay'
-              ? `Mark payment to ${counterpartyName}`
-              : `Mark received from ${counterpartyName}`}
-          </Text>
+        <Text variant="muted">
+          {mode === 'pay'
+            ? 'Pay in your UPI app or with cash first. This stays pending until the receiver confirms.'
+            : 'This immediately confirms the payment and updates both balances.'}
+        </Text>
 
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerClassName="gap-4 pb-2"
-          >
-            <Text variant="muted">
-              {mode === 'pay'
-                ? 'Pay in your UPI app or with cash first. This stays pending until the receiver confirms.'
-                : 'This immediately confirms the payment and updates both balances.'}
-            </Text>
-
-            {mode === 'pay' ? (
-              <View className="gap-1.5 rounded-xl border border-border bg-background p-3">
-                <Text variant="muted">Receiver UPI ID</Text>
-                {receiverUpiId ? (
-                  <View className="flex-row flex-wrap items-center justify-between gap-2">
-                    <Text variant="label" selectable className="flex-shrink">
-                      {receiverUpiId}
-                    </Text>
-                    <Button
-                      label={copied ? 'Copied' : 'Copy UPI ID'}
-                      variant="outline"
-                      onPress={() => void handleCopy()}
-                    />
-                  </View>
-                ) : (
-                  <Text variant="muted">No UPI ID added yet.</Text>
-                )}
+        {mode === 'pay' ? (
+          <View className="gap-1.5 rounded-xl border border-border bg-background p-3">
+            <Text variant="muted">Receiver UPI ID</Text>
+            {receiverUpiId ? (
+              <View className="flex-row flex-wrap items-center justify-between gap-2">
+                <Text variant="label" selectable className="flex-shrink">
+                  {receiverUpiId}
+                </Text>
+                <Button
+                  label={copied ? 'Copied' : 'Copy UPI ID'}
+                  variant="outline"
+                  onPress={() => void handleCopy()}
+                />
               </View>
-            ) : null}
-
-            <Input
-              label="Amount (₹)"
-              value={amountInput}
-              onChangeText={(v) => {
-                setAmountInput(v);
-                setError(null);
-              }}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-              accessibilityLabel="Settlement amount in rupees"
-              editable={!isSaving}
-            />
-
-            <Input
-              label="Note (optional)"
-              value={note}
-              onChangeText={setNote}
-              maxLength={120}
-              placeholder={mode === 'pay' ? 'e.g. GPay / Cash' : 'e.g. Cash'}
-              accessibilityLabel="Optional settlement note"
-              editable={!isSaving}
-            />
-
-            {error ? (
-              <StatusBanner tone="destructive" title="Could not save" message={error} />
-            ) : null}
-          </ScrollView>
-
-          <View className="flex-row gap-2.5">
-            <Button
-              label="Cancel"
-              variant="secondary"
-              disabled={isSaving}
-              onPress={onClose}
-              className="flex-1"
-            />
-            <Button
-              label={mode === 'pay' ? "I've paid" : 'Confirm received'}
-              variant={mode === 'pay' ? 'owed' : 'default'}
-              loading={isSaving}
-              disabled={isOffline}
-              onPress={() => void handleSubmit()}
-              className="flex-1"
-            />
+            ) : (
+              <Text variant="muted">No UPI ID added yet.</Text>
+            )}
           </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        ) : null}
+
+        <Input
+          label="Amount (₹)"
+          value={amountInput}
+          onChangeText={(v) => {
+            setAmountInput(v);
+            setError(null);
+          }}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+          accessibilityLabel="Settlement amount in rupees"
+          editable={!isSaving}
+        />
+
+        <Input
+          label="Note (optional)"
+          value={note}
+          onChangeText={setNote}
+          maxLength={120}
+          placeholder={mode === 'pay' ? 'e.g. GPay / Cash' : 'e.g. Cash'}
+          accessibilityLabel="Optional settlement note"
+          editable={!isSaving}
+        />
+
+        {error ? (
+          <StatusBanner tone="destructive" title="Could not save" message={error} />
+        ) : null}
+      </ScrollView>
+
+      <View className="flex-row gap-2.5">
+        <Button
+          label="Cancel"
+          variant="secondary"
+          disabled={isSaving}
+          onPress={onClose}
+          className="flex-1"
+        />
+        <Button
+          label={mode === 'pay' ? "I've paid" : 'Confirm received'}
+          variant={mode === 'pay' ? 'owed' : 'default'}
+          loading={isSaving}
+          disabled={isOffline}
+          onPress={() => void handleSubmit()}
+          className="flex-1"
+        />
+      </View>
+    </GlassSheet>
   );
 }

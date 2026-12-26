@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { SparklesIcon } from '@/components/AlpineIcons';
-import { AIGlassCard } from '@/components/GlassCard';
+import { AIGlassCard, GLASS_RIPPLE } from '@/components/GlassCard';
 import { innerGlassStyle, InsideGlassContext } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -113,14 +113,18 @@ export function AiSummaryCard({
             disabled={isOffline || isLoading}
             onPress={onSummarize}
             android_ripple={
-              Platform.OS === 'android' ? { color: colors.secondary } : undefined
+              Platform.OS === 'android'
+                ? isDark
+                  ? GLASS_RIPPLE
+                  : { color: colors.secondary, borderless: false }
+                : undefined
             }
             style={({ pressed }) => [
               innerGlassStyle,
               (isOffline || isLoading) && { opacity: 0.55 },
               pressed && !isOffline && !isLoading && { opacity: 0.85 },
             ]}
-            className="min-h-12 shrink-0 flex-row items-center gap-1.5 rounded-full px-3.5 py-2"
+            className="min-h-12 shrink-0 flex-row items-center gap-1.5 overflow-hidden rounded-full px-3.5 py-2"
           >
             <SparklesIcon size={14} color={colors.primary} />
             <Text className="text-[13px] leading-4 font-semibold text-foreground">
@@ -261,7 +265,11 @@ export function AiSummaryCard({
                     accessibilityState={{ expanded: isExpanded }}
                     onPress={() => toggleCard(card.userId, card.defaultExpanded)}
                     android_ripple={
-                      Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                      Platform.OS === 'android'
+                        ? isDark
+                          ? GLASS_RIPPLE
+                          : { color: colors.secondary, borderless: false }
+                        : undefined
                     }
                     style={({ pressed }) => [pressed && { opacity: 0.85 }]}
                     className="min-h-12 gap-1 px-3.5 py-3"

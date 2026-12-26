@@ -1,11 +1,14 @@
-import { Modal, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, View } from 'react-native';
 
+import { GLASS } from '@/components/GlassCard';
+import { GlassSheet } from '@/components/GlassSheet';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { formatPaise } from '@/features/expenses/money';
 import type { TripMemberView } from '@/features/trips/tripsApi';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { cn } from '@/lib/utils';
 import type { ChecklistItemRow } from '@/types/database';
 import type { ExpenseSnapshot, KittySnapshot } from '../expenses/expensesApi';
 import {
@@ -139,112 +142,108 @@ export function ConflictResolverModal({
   onDiscard,
   onRetry,
 }: ConflictResolverModalProps) {
-  const insets = useSafeAreaInsets();
+  const { isDark } = useAppTheme();
   const memberName = (id: string | null | undefined) =>
     id ? members.find((m) => m.user_id === id)?.display_name ?? 'Member' : 'Member';
 
   const issues = entries.filter((e) => e.status === 'conflict' || e.status === 'failed');
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
-      <View className="flex-1 justify-end bg-black/50">
-        <View
-          accessibilityViewIsModal
-          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="max-h-[88%] gap-4 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
-        >
-          <View className="gap-1">
-            <Text variant="heading">Entries needing review ({issues.length})</Text>
-            <Text variant="muted">
-              Nothing was overwritten. Choose which version to keep for each entry below.
-            </Text>
-          </View>
-
-          <ScrollView contentContainerClassName="gap-3 pb-2">
-            {issues.length === 0 ? (
-              <Text variant="muted">All conflicts and errors are resolved.</Text>
-            ) : (
-              issues.map((entry) => {
-                const isConflict = entry.status === 'conflict';
-                const serverDesc = describeServer(entry, memberName);
-                const canKeepMine =
-                  isConflict &&
-                  entry.action !== 'claim' &&
-                  Boolean(entry.latestServer) &&
-                  !(entry.latestServer && 'deleted_at' in entry.latestServer && entry.latestServer.deleted_at);
-
-                return (
-                  <View
-                    key={entry.id}
-                    className="gap-3 rounded-xl border border-border bg-background p-4"
-                  >
-                    <StatusBanner
-                      tone={isConflict ? 'owed' : 'destructive'}
-                      title={isConflict ? 'Edit conflict' : 'Could not sync'}
-                      message={entry.errorMessage ?? 'This offline change needs review.'}
-                    />
-
-                    <View className="gap-1 rounded-lg border border-border bg-card p-3">
-                      <Text variant="mono" className="text-muted-foreground">
-                        YOUR OFFLINE CHANGE
-                      </Text>
-                      <Text variant="label" className="text-foreground">
-                        {describeLocal(entry, memberName)}
-                      </Text>
-                    </View>
-
-                    {serverDesc ? (
-                      <View className="gap-1 rounded-lg border border-border bg-card p-3">
-                        <Text variant="mono" className="text-muted-foreground">
-                          LATEST ON SERVER
-                        </Text>
-                        <Text variant="label" className="text-foreground">
-                          {serverDesc}
-                        </Text>
-                      </View>
-                    ) : null}
-
-                    <View className="flex-row flex-wrap gap-2">
-                      {canKeepMine ? (
-                        <Button
-                          label="Keep mine"
-                          variant="owed"
-                          disabled={isOffline}
-                          onPress={() => onKeepMine(entry.id)}
-                          className="flex-1"
-                        />
-                      ) : !isConflict && entry.errorCode !== 'TRIP_ENDED' ? (
-                        <Button
-                          label="Retry"
-                          variant="outline"
-                          disabled={isOffline}
-                          onPress={() => onRetry(entry.id)}
-                          className="flex-1"
-                        />
-                      ) : null}
-
-                      <Button
-                        label={isConflict ? 'Use theirs' : 'Discard change'}
-                        variant={isConflict ? 'secondary' : 'destructive'}
-                        onPress={() => (isConflict ? onUseTheirs(entry.id) : onDiscard(entry.id))}
-                        className="flex-1"
-                      />
-                    </View>
-                  </View>
-                );
-              })
-            )}
-          </ScrollView>
-
-          <Button label="Done" variant="outline" onPress={onClose} />
-        </View>
+    <GlassSheet visible={visible} onClose={onClose} panelClassName="max-h-[88%] gap-4">
+      <View className="gap-1">
+        <Text variant="heading">Entries needing review ({issues.length})</Text>
+        <Text variant="muted">
+          Nothing was overwritten. Choose which version to keep for each entry below.
+        </Text>
       </View>
-    </Modal>
+
+      <ScrollView contentContainerClassName="gap-3 pb-2">
+        {issues.length === 0 ? (
+          <Text variant="muted">All conflicts and errors are resolved.</Text>
+        ) : (
+          issues.map((entry) => {
+            const isConflict = entry.status === 'conflict';
+            const serverDesc = describeServer(entry, memberName);
+            const canKeepMine =
+              isConflict &&
+              entry.action !== 'claim' &&
+              Boolean(entry.latestServer) &&
+              !(entry.latestServer && 'deleted_at' in entry.latestServer && entry.latestServer.deleted_at);
+
+            return (
+              <View
+                key={entry.id}
+                style={isDark ? { backgroundColor: GLASS.fill, borderColor: GLASS.border } : undefined}
+                className={cn(
+                  'gap-3 rounded-xl border p-4',
+                  !isDark && 'border-border bg-background'
+                )}
+              >
+                <StatusBanner
+                  tone={isConflict ? 'owed' : 'destructive'}
+                  title={isConflict ? 'Edit conflict' : 'Could not sync'}
+                  message={entry.errorMessage ?? 'This offline change needs review.'}
+                />
+
+                <View
+                  style={isDark ? { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: GLASS.border } : undefined}
+                  className={cn('gap-1 rounded-lg border p-3', !isDark && 'border-border bg-card')}
+                >
+                  <Text variant="mono" className="text-muted-foreground">
+                    YOUR OFFLINE CHANGE
+                  </Text>
+                  <Text variant="label" className="text-foreground">
+                    {describeLocal(entry, memberName)}
+                  </Text>
+                </View>
+
+                {serverDesc ? (
+                  <View
+                    style={isDark ? { backgroundColor: 'rgba(255,255,255,0.06)', borderColor: GLASS.border } : undefined}
+                    className={cn('gap-1 rounded-lg border p-3', !isDark && 'border-border bg-card')}
+                  >
+                    <Text variant="mono" className="text-muted-foreground">
+                      LATEST ON SERVER
+                    </Text>
+                    <Text variant="label" className="text-foreground">
+                      {serverDesc}
+                    </Text>
+                  </View>
+                ) : null}
+
+                <View className="flex-row flex-wrap gap-2">
+                  {canKeepMine ? (
+                    <Button
+                      label="Keep mine"
+                      variant="owed"
+                      disabled={isOffline}
+                      onPress={() => onKeepMine(entry.id)}
+                      className="flex-1"
+                    />
+                  ) : !isConflict && entry.errorCode !== 'TRIP_ENDED' ? (
+                    <Button
+                      label="Retry"
+                      variant="outline"
+                      disabled={isOffline}
+                      onPress={() => onRetry(entry.id)}
+                      className="flex-1"
+                    />
+                  ) : null}
+
+                  <Button
+                    label={isConflict ? 'Use theirs' : 'Discard change'}
+                    variant={isConflict ? 'secondary' : 'destructive'}
+                    onPress={() => (isConflict ? onUseTheirs(entry.id) : onDiscard(entry.id))}
+                    className="flex-1"
+                  />
+                </View>
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+
+      <Button label="Done" variant="outline" onPress={onClose} />
+    </GlassSheet>
   );
 }
