@@ -19,7 +19,9 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import type { ChecklistItemRow, ChecklistItemStatus } from '@/types/database';
-import { createChecklistItem } from './checklistApi';
+import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
+import { makeLocalEntityId } from '@/features/offline/offlineQueueLogic';
+import { generateClientRequestId } from '@/features/expenses/expensesApi';
 import { useChecklistItemEvents } from './useChecklist';
 import {
   buildChecklistPatch,
@@ -47,6 +49,7 @@ export function AddChecklistItemModal({
 }: AddChecklistItemModalProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
+  const { enqueue } = useOfflineQueue();
 
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -80,6 +83,47 @@ export function AddChecklistItemModal({
 
     setIsSaving(true);
     try {
+      if (isOffline) {
+        const reqId = generateClientRequestId('chk');
+        const localId = makeLocalEntityId(reqId);
+        const nowIso = new Date().toISOString();
+        const effectiveStatus: ChecklistItemStatus = assignedTo ? 'claimed' : 'needed';
+        await enqueue({
+          tripId,
+          entityType: 'checklist_item',
+          entityId: localId,
+          action: 'create',
+          clientRequestId: reqId,
+          payload: {
+            name: name.trim(),
+            quantity: Number(quantity.trim()),
+            assignedTo,
+            status: effectiveStatus,
+          },
+        });
+        setName('');
+        setQuantity('1');
+        setAssignedTo(null);
+        onCreated({
+          id: localId,
+          trip_id: tripId,
+          name: name.trim(),
+          quantity: Number(quantity.trim()),
+          assigned_to: assignedTo,
+          status: effectiveStatus,
+          created_by: '',
+          updated_by: '',
+          client_request_id: reqId,
+          version: 1,
+          deleted_at: null,
+          deleted_by: null,
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+        return;
+      }
+
+      const { createChecklistItem } = await import('./checklistApi');
       const created = await createChecklistItem({
         tripId,
         name,
@@ -209,10 +253,9 @@ export function AddChecklistItemModal({
 
           <View className="gap-2">
             <Button
-              label={isSaving ? 'Adding...' : 'Add item'}
+              label={isSaving ? 'Adding...' : isOffline ? 'Save offline' : 'Add item'}
               size="lg"
               loading={isSaving}
-              disabled={isOffline}
               onPress={handleSave}
             />
             <Button
@@ -250,7 +293,7 @@ export function EditChecklistItemModal({
 }: EditChecklistItemModalProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const eventsQuery = useChecklistItemEvents(item.id);
+  const eventsQuery = useChecklistItemEvents(item.id.startsWith('local:') ? null : item.id);
 
   const [name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(String(item.quantity));
@@ -474,17 +517,16 @@ export function EditChecklistItemModal({
 
           <View className="gap-2">
             <Button
-              label={isSaving ? 'Saving...' : 'Save changes'}
+              label={isSaving ? 'Saving...' : isOffline ? 'Save offline' : 'Save changes'}
               size="lg"
               loading={isSaving}
-              disabled={isOffline}
               onPress={handleSave}
             />
             <View className="flex-row gap-2">
               <Button
                 label="Delete"
                 variant="destructive"
-                disabled={isSaving || isOffline}
+                disabled={isSaving}
                 onPress={() => onDelete(item)}
                 className="flex-1"
               />

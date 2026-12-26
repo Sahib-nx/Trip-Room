@@ -26,6 +26,11 @@ import {
   parseRupeesToPaise,
 } from '@/features/expenses/money';
 import { useTripExpenses, useTripKittyContributions } from '@/features/expenses/useExpenses';
+import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
+import {
+  applyExpensesQueueOverlay,
+  applyKittyQueueOverlay,
+} from '@/features/offline/offlineQueueLogic';
 import { tripQueryKeys, type TripMemberView } from '@/features/trips/tripsApi';
 import { formatDateRange, formatTripType } from '@/features/trips/validation';
 import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
@@ -79,6 +84,7 @@ const STATUS_BADGE_MAP: Record<
 export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: BalancesTabProps) {
   const { colors } = useAppTheme();
   const queryClient = useQueryClient();
+  const { entries: queueEntries, idMap, getTripCounts } = useOfflineQueue();
 
   const expensesQuery = useTripExpenses(trip.id);
   const kittyQuery = useTripKittyContributions(trip.id);
@@ -124,9 +130,20 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
     [memberMap]
   );
 
-  const expenses = useMemo(() => expensesQuery.data ?? [], [expensesQuery.data]);
-  const kittyRows = useMemo(() => kittyQuery.data ?? [], [kittyQuery.data]);
+  const serverExpenses = useMemo(() => expensesQuery.data ?? [], [expensesQuery.data]);
+  const serverKittyRows = useMemo(() => kittyQuery.data ?? [], [kittyQuery.data]);
   const settlements = useMemo(() => settlementsQuery.data ?? [], [settlementsQuery.data]);
+
+  const expenses = useMemo(
+    () => applyExpensesQueueOverlay(serverExpenses, queueEntries, idMap, trip.id, userId),
+    [serverExpenses, queueEntries, idMap, trip.id, userId]
+  );
+  const kittyRows = useMemo(
+    () => applyKittyQueueOverlay(serverKittyRows, queueEntries, idMap, trip.id, userId),
+    [serverKittyRows, queueEntries, idMap, trip.id, userId]
+  );
+  const tripQueueCounts = getTripCounts(trip.id);
+  const hasUnsyncedFinance = tripQueueCounts.financeUnsynced > 0;
 
   const financeSummary = useMemo(
     () => computeTripFinanceSummary(expenses, kittyRows, userId),
@@ -382,6 +399,14 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             tone="info"
             title="Trip has ended"
             message="Checklist, expenses, and kitty entries are locked. Members can still confirm and settle payments here."
+          />
+        ) : null}
+
+        {hasUnsyncedFinance ? (
+          <StatusBanner
+            tone="owed"
+            title="Includes unsynced entries"
+            message={`Balances include ${tripQueueCounts.financeUnsynced} offline expense or kitty change${tripQueueCounts.financeUnsynced === 1 ? '' : 's'} saved on this phone. Settle payments after syncing.`}
           />
         ) : null}
 
@@ -970,9 +995,16 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             </Text>
             <Text variant="muted">
               {tripStateModal === 'end'
-                ? 'New or edited checklist items, expenses, and kitty deposits will be blocked. Members can still settle up and confirm payments. You can reopen the trip anytime.'
+                ? 'New or edited checklist items, expenses, and kitty deposits will be blocked. Members can still settle up and confirm payments. You can reopen the trip anytime.\n\nNote: Other members may have offline changes that have not synced yet. Once ended, those changes will be blocked until you reopen the trip.'
                 : 'Members will be able to add and edit checklist items, expenses, and kitty deposits again.'}
             </Text>
+            {tripStateModal === 'end' && tripQueueCounts.total > 0 ? (
+              <StatusBanner
+                tone="owed"
+                title="Unsynced changes on this phone"
+                message={`You have ${tripQueueCounts.total} change${tripQueueCounts.total === 1 ? '' : 's'} waiting to sync for this trip. Sync first before ending so they are saved.`}
+              />
+            ) : null}
             <View className="flex-row gap-2.5">
               <Button
                 label="Cancel"

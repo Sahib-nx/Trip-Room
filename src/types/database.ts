@@ -116,6 +116,8 @@ export type ChecklistItemRow = {
   status: ChecklistItemStatus;
   created_by: string;
   updated_by: string;
+  client_request_id: string | null;
+  version: number;
   deleted_at: string | null;
   deleted_by: string | null;
   created_at: string;
@@ -435,6 +437,33 @@ export type Database = {
       };
       claim_checklist_item: {
         Args: { p_item_id: string };
+        Returns: Json;
+      };
+      create_checklist_item_idempotent: {
+        Args: {
+          p_trip_id: string;
+          p_name: string;
+          p_quantity: number;
+          p_assigned_to: string | null;
+          p_status: string;
+          p_client_request_id?: string | null;
+        };
+        Returns: Json;
+      };
+      update_checklist_item_checked: {
+        Args: {
+          p_item_id: string;
+          p_expected_version: number;
+          p_patch: Json;
+        };
+        Returns: Json;
+      };
+      delete_checklist_item_checked: {
+        Args: { p_item_id: string; p_expected_version: number };
+        Returns: Json;
+      };
+      restore_checklist_item_checked: {
+        Args: { p_item_id: string; p_expected_version: number };
         Returns: Json;
       };
       create_expense: {

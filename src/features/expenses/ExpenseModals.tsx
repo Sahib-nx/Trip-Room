@@ -13,6 +13,8 @@ import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
+import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
+import { isLocalEntityId, makeLocalEntityId } from '@/features/offline/offlineQueueLogic';
 import type { TripMemberView } from '@/features/trips/tripsApi';
 import { validateTripDate } from '@/features/trips/validation';
 import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
@@ -81,6 +83,7 @@ export function ExpenseFormModal({
   onDeleted,
 }: ExpenseFormModalProps) {
   const insets = useSafeAreaInsets();
+  const { enqueue } = useOfflineQueue();
 
   // Stable idempotency key reused across retries of a failed create!
   const clientRequestIdRef = useRef<string>(generateClientRequestId('exp'));
@@ -321,6 +324,46 @@ export function ExpenseFormModal({
 
     setIsSaving(true);
     try {
+      const shouldQueue =
+        isOffline || Boolean(existingExpense && isLocalEntityId(existingExpense.id));
+
+      if (shouldQueue) {
+        const writePayload = {
+          title: title.trim(),
+          amountPaise: parsedAmount,
+          paymentSource,
+          paidBy: paymentSource === 'member' ? paidBy : null,
+          kittyHolderId: paymentSource === 'kitty' ? kittyHolderId : null,
+          expenseDate,
+          splitMode: effectiveMode,
+          isPersonal: effectivePersonal,
+          splits: finalSplits,
+        };
+        if (existingExpense) {
+          await enqueue({
+            tripId,
+            entityType: 'expense',
+            entityId: existingExpense.id,
+            action: 'update',
+            expectedVersion,
+            payload: writePayload,
+          });
+        } else {
+          const reqId = clientRequestIdRef.current;
+          await enqueue({
+            tripId,
+            entityType: 'expense',
+            entityId: makeLocalEntityId(reqId),
+            action: 'create',
+            clientRequestId: reqId,
+            payload: writePayload,
+          });
+          clientRequestIdRef.current = generateClientRequestId('exp');
+        }
+        onSaved();
+        return;
+      }
+
       const outcome = existingExpense
         ? await updateExpense({
             expenseId: existingExpense.id,
@@ -374,6 +417,35 @@ export function ExpenseFormModal({
     setConflictSnapshot(null);
     setIsSaving(true);
     try {
+      if (isOffline || isLocalEntityId(existingExpense.id)) {
+        await enqueue({
+          tripId,
+          entityType: 'expense',
+          entityId: existingExpense.id,
+          action: 'delete',
+          expectedVersion,
+          payload: {},
+        });
+        onDeleted({
+          id: existingExpense.id,
+          trip_id: tripId,
+          title: existingExpense.title,
+          amount_paise: existingExpense.amount_paise,
+          payment_source: existingExpense.payment_source,
+          paid_by: existingExpense.paid_by,
+          paid_by_name: null,
+          kitty_holder_id: existingExpense.kitty_holder_id,
+          kitty_holder_name: null,
+          expense_date: existingExpense.expense_date,
+          split_mode: existingExpense.split_mode,
+          is_personal: existingExpense.is_personal,
+          version: existingExpense.version,
+          deleted_at: new Date().toISOString(),
+          splits: [],
+        });
+        return;
+      }
+
       const outcome = await deleteExpense({
         expenseId: existingExpense.id,
         expectedVersion,
@@ -767,17 +839,24 @@ export function ExpenseFormModal({
               ) : null}
             </View>
 
-            {existingExpense ? (
+            {existingExpense && !isLocalEntityId(existingExpense.id) ? (
               <FinanceHistoryList entityType="expense" entityId={existingExpense.id} />
             ) : null}
           </ScrollView>
 
           <View className="gap-2">
             <Button
-              label={isSaving ? 'Saving...' : existingExpense ? 'Save changes' : 'Save expense'}
+              label={
+                isSaving
+                  ? 'Saving...'
+                  : isOffline || (existingExpense && isLocalEntityId(existingExpense.id))
+                    ? 'Save offline'
+                    : existingExpense
+                      ? 'Save changes'
+                      : 'Save expense'
+              }
               size="lg"
               loading={isSaving}
-              disabled={isOffline}
               onPress={handleSave}
             />
             {existingExpense ? (
@@ -785,7 +864,7 @@ export function ExpenseFormModal({
                 <Button
                   label="Delete"
                   variant="destructive"
-                  disabled={isSaving || isOffline}
+                  disabled={isSaving}
                   onPress={() => void handleDelete()}
                   className="flex-1"
                 />
@@ -836,6 +915,7 @@ export function KittyFormModal({
   onDeleted,
 }: KittyFormModalProps) {
   const insets = useSafeAreaInsets();
+  const { enqueue } = useOfflineQueue();
   const clientRequestIdRef = useRef<string>(generateClientRequestId('kitty'));
 
   const [expectedVersion, setExpectedVersion] = useState<number>(
@@ -893,6 +973,42 @@ export function KittyFormModal({
 
     setIsSaving(true);
     try {
+      const shouldQueue =
+        isOffline || Boolean(existingContribution && isLocalEntityId(existingContribution.id));
+
+      if (shouldQueue) {
+        const writePayload = {
+          contributorId,
+          holderId,
+          amountPaise,
+          contributionDate,
+          note: note.trim(),
+        };
+        if (existingContribution) {
+          await enqueue({
+            tripId,
+            entityType: 'kitty_contribution',
+            entityId: existingContribution.id,
+            action: 'update',
+            expectedVersion,
+            payload: writePayload,
+          });
+        } else {
+          const reqId = clientRequestIdRef.current;
+          await enqueue({
+            tripId,
+            entityType: 'kitty_contribution',
+            entityId: makeLocalEntityId(reqId),
+            action: 'create',
+            clientRequestId: reqId,
+            payload: writePayload,
+          });
+          clientRequestIdRef.current = generateClientRequestId('kitty');
+        }
+        onSaved();
+        return;
+      }
+
       const outcome = existingContribution
         ? await updateKittyContribution({
             contributionId: existingContribution.id,
@@ -937,6 +1053,31 @@ export function KittyFormModal({
     setConflictSnapshot(null);
     setIsSaving(true);
     try {
+      if (isOffline || isLocalEntityId(existingContribution.id)) {
+        await enqueue({
+          tripId,
+          entityType: 'kitty_contribution',
+          entityId: existingContribution.id,
+          action: 'delete',
+          expectedVersion,
+          payload: {},
+        });
+        onDeleted({
+          id: existingContribution.id,
+          trip_id: tripId,
+          contributor_id: existingContribution.contributor_id,
+          contributor_name: '',
+          holder_id: existingContribution.holder_id,
+          holder_name: '',
+          amount_paise: existingContribution.amount_paise,
+          contribution_date: existingContribution.contribution_date,
+          note: existingContribution.note,
+          version: existingContribution.version,
+          deleted_at: new Date().toISOString(),
+        });
+        return;
+      }
+
       const outcome = await deleteKittyContribution({
         contributionId: existingContribution.id,
         expectedVersion,
@@ -1074,7 +1215,7 @@ export function KittyFormModal({
               editable={!isSaving}
             />
 
-            {existingContribution ? (
+            {existingContribution && !isLocalEntityId(existingContribution.id) ? (
               <FinanceHistoryList
                 entityType="kitty_contribution"
                 entityId={existingContribution.id}
@@ -1084,10 +1225,17 @@ export function KittyFormModal({
 
           <View className="gap-2">
             <Button
-              label={isSaving ? 'Saving...' : existingContribution ? 'Save changes' : 'Save contribution'}
+              label={
+                isSaving
+                  ? 'Saving...'
+                  : isOffline || (existingContribution && isLocalEntityId(existingContribution.id))
+                    ? 'Save offline'
+                    : existingContribution
+                      ? 'Save changes'
+                      : 'Save contribution'
+              }
               size="lg"
               loading={isSaving}
-              disabled={isOffline}
               onPress={handleSave}
             />
             {existingContribution ? (
@@ -1095,7 +1243,7 @@ export function KittyFormModal({
                 <Button
                   label="Delete"
                   variant="destructive"
-                  disabled={isSaving || isOffline}
+                  disabled={isSaving}
                   onPress={() => void handleDelete()}
                   className="flex-1"
                 />

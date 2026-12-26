@@ -7,6 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { settlementQueryKeys } from '@/features/balances/settlementsApi';
+import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
+import {
+  applyExpensesQueueOverlay,
+  applyKittyQueueOverlay,
+  isLocalEntityId,
+} from '@/features/offline/offlineQueueLogic';
+import type { OverlaidExpenseItem, OverlaidKittyItem } from '@/features/offline/types';
 import type { TripMemberView } from '@/features/trips/tripsApi';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
@@ -39,8 +46,8 @@ export interface ExpensesTabProps {
 type FilterKey = 'all' | 'paid_by_me' | 'from_kitty' | 'kitty';
 
 type LedgerEntry =
-  | { kind: 'expense'; date: string; createdAt: string; item: ExpenseWithSplits }
-  | { kind: 'kitty'; date: string; createdAt: string; item: KittyContributionRow };
+  | { kind: 'expense'; date: string; createdAt: string; item: OverlaidExpenseItem }
+  | { kind: 'kitty'; date: string; createdAt: string; item: OverlaidKittyItem };
 
 type UndoTarget =
   | { kind: 'expense'; id: string; version: number; label: string }
@@ -68,6 +75,7 @@ export function ExpensesTab({
 }: ExpensesTabProps) {
   const { colors } = useAppTheme();
   const queryClient = useQueryClient();
+  const { entries: queueEntries, idMap, enqueue } = useOfflineQueue();
 
   const expensesQuery = useTripExpenses(tripId);
   const kittyQuery = useTripKittyContributions(tripId);
@@ -94,8 +102,16 @@ export function ExpensesTab({
     return (id: string | null) => (id ? map.get(id) ?? 'Member' : 'Member');
   }, [members, userId]);
 
-  const expenses = useMemo(() => expensesQuery.data ?? [], [expensesQuery.data]);
-  const kittyRows = useMemo(() => kittyQuery.data ?? [], [kittyQuery.data]);
+  const serverExpenses = useMemo(() => expensesQuery.data ?? [], [expensesQuery.data]);
+  const serverKittyRows = useMemo(() => kittyQuery.data ?? [], [kittyQuery.data]);
+  const expenses = useMemo(
+    () => applyExpensesQueueOverlay(serverExpenses, queueEntries, idMap, tripId, userId),
+    [serverExpenses, queueEntries, idMap, tripId, userId]
+  );
+  const kittyRows = useMemo(
+    () => applyKittyQueueOverlay(serverKittyRows, queueEntries, idMap, tripId, userId),
+    [serverKittyRows, queueEntries, idMap, tripId, userId]
+  );
 
   const summary = useMemo(
     () => computeTripFinanceSummary(expenses, kittyRows, userId),
@@ -158,6 +174,19 @@ export function ExpensesTab({
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     setUndoTarget(null);
     setBannerError(null);
+
+    if (isOffline || isLocalEntityId(target.id)) {
+      await enqueue({
+        tripId,
+        entityType: target.kind === 'expense' ? 'expense' : 'kitty_contribution',
+        entityId: target.id,
+        action: 'restore',
+        expectedVersion: target.version,
+        payload: {},
+      });
+      return;
+    }
+
     setIsUndoing(true);
     try {
       const outcome =
@@ -227,6 +256,29 @@ export function ExpensesTab({
               <Text variant="mono" className="text-muted-foreground">
                 {exp.is_personal ? 'PERSONAL' : exp.split_mode.toUpperCase()}
               </Text>
+              {exp._syncState ? (
+                <View
+                  className={cn(
+                    'rounded-md px-2 py-0.5',
+                    exp._syncState === 'pending' ? 'bg-owed' : 'bg-destructive'
+                  )}
+                >
+                  <Text
+                    variant="mono"
+                    className={
+                      exp._syncState === 'pending'
+                        ? 'text-owed-foreground'
+                        : 'text-destructive-foreground'
+                    }
+                  >
+                    {exp._syncState === 'pending'
+                      ? 'WAITING TO SYNC'
+                      : exp._syncState === 'conflict'
+                        ? 'CONFLICT'
+                        : 'SYNC FAILED'}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           </View>
         </Pressable>
@@ -256,13 +308,38 @@ export function ExpensesTab({
             </Text>
             {k.note ? <Text variant="muted">{k.note}</Text> : null}
           </View>
-          <Text
-            variant="heading"
-            style={{ fontVariant: ['tabular-nums'] }}
-            className="text-primary"
-          >
-            +{formatPaise(k.amount_paise)}
-          </Text>
+          <View className="items-end gap-1">
+            <Text
+              variant="heading"
+              style={{ fontVariant: ['tabular-nums'] }}
+              className="text-primary"
+            >
+              +{formatPaise(k.amount_paise)}
+            </Text>
+            {k._syncState ? (
+              <View
+                className={cn(
+                  'rounded-md px-2 py-0.5',
+                  k._syncState === 'pending' ? 'bg-owed' : 'bg-destructive'
+                )}
+              >
+                <Text
+                  variant="mono"
+                  className={
+                    k._syncState === 'pending'
+                      ? 'text-owed-foreground'
+                      : 'text-destructive-foreground'
+                  }
+                >
+                  {k._syncState === 'pending'
+                    ? 'WAITING TO SYNC'
+                    : k._syncState === 'conflict'
+                      ? 'CONFLICT'
+                      : 'SYNC FAILED'}
+                </Text>
+              </View>
+            ) : null}
+          </View>
         </View>
       </Pressable>
     );
@@ -384,7 +461,7 @@ export function ExpensesTab({
               <StatusBanner
                 tone="owed"
                 title="You are offline"
-                message="Showing saved expenses. Reconnect to add or edit entries."
+                message="New and edited entries are saved on this phone and will sync automatically when you reconnect."
               />
             ) : null}
 
@@ -447,7 +524,6 @@ export function ExpensesTab({
             label="Undo"
             variant="outline"
             loading={isUndoing}
-            disabled={isOffline}
             onPress={() => void handleUndo()}
           />
         </View>

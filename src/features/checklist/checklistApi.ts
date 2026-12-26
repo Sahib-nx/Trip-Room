@@ -7,7 +7,7 @@ import type {
 } from '@/types/database';
 
 const ITEM_COLUMNS =
-  'id, trip_id, name, quantity, assigned_to, status, created_by, updated_by, deleted_at, deleted_by, created_at, updated_at';
+  'id, trip_id, name, quantity, assigned_to, status, created_by, updated_by, client_request_id, version, deleted_at, deleted_by, created_at, updated_at';
 
 const EVENT_COLUMNS = 'id, trip_id, item_id, actor_id, action, summary, changes, created_at';
 

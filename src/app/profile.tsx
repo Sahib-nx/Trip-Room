@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -29,6 +30,7 @@ import {
 import { profileQueryKeys, updateMyProfile } from '@/features/auth/profileApi';
 import { useMyPrivateDetails, useMyProfile } from '@/features/auth/useMyProfile';
 import { validateDisplayName, validateUpiId } from '@/features/auth/validation';
+import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
 import { getInstalledVersionInfo } from '@/features/updates/apkUpdater';
 import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
 import { useManualUpdateCheck } from '@/features/updates/UpdateManager';
@@ -47,6 +49,7 @@ export default function ProfileScreen() {
   const { user, userId, isInitializing, signOut } = useAuth();
   const { preference, resolvedTheme, colors, setPreference } = useAppTheme();
   const { checkNow, isChecking: isCheckingUpdate } = useManualUpdateCheck();
+  const { totalUnsyncedCount, isSyncing, syncNow, clearQueueForSignOut } = useOfflineQueue();
   const network = useNetworkStatus();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -69,6 +72,8 @@ export default function ProfileScreen() {
   const [isPickingPhoto, setIsPickingPhoto] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutWarningOpen, setSignOutWarningOpen] = useState(false);
+  const [signOutSyncNote, setSignOutSyncNote] = useState<string | null>(null);
   const [updateCheckStatus, setUpdateCheckStatus] = useState<{
     tone: 'info' | 'primary' | 'owed' | 'destructive';
     title: string;
@@ -196,14 +201,40 @@ export default function ProfileScreen() {
     }
   }
 
-  async function handleSignOut() {
-    if (isSigningOut || isSaving) return;
+  async function performSignOut(deleteUnsynced: boolean) {
+    if (isSigningOut) return;
     setIsSigningOut(true);
+    setSignOutWarningOpen(false);
     try {
+      if (deleteUnsynced) {
+        await clearQueueForSignOut();
+      }
       await signOut(queryClient);
       router.replace('/(auth)/sign-in');
     } finally {
       setIsSigningOut(false);
+    }
+  }
+
+  async function handleSignOutPress() {
+    if (isSigningOut || isSaving) return;
+    if (totalUnsyncedCount > 0) {
+      setSignOutSyncNote(null);
+      setSignOutWarningOpen(true);
+      return;
+    }
+    await performSignOut(false);
+  }
+
+  async function handleSyncBeforeSignOut() {
+    setSignOutSyncNote(null);
+    const remaining = await syncNow();
+    if (remaining === 0) {
+      await performSignOut(false);
+    } else {
+      setSignOutSyncNote(
+        `${remaining} change${remaining === 1 ? '' : 's'} still waiting to sync. Connect to the internet or resolve conflicts before signing out.`
+      );
     }
   }
 
@@ -400,10 +431,54 @@ export default function ProfileScreen() {
             variant="destructive"
             loading={isSigningOut}
             disabled={isSaving}
-            onPress={handleSignOut}
+            onPress={() => void handleSignOutPress()}
           />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={signOutWarningOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setSignOutWarningOpen(false)}
+      >
+        <View className="flex-1 justify-center bg-black/50 px-5">
+          <View
+            accessibilityViewIsModal
+            className="gap-4 rounded-2xl border border-border bg-card p-5"
+          >
+            <Text variant="heading">Unsynced offline changes</Text>
+            <Text variant="muted">
+              You have {totalUnsyncedCount} change{totalUnsyncedCount === 1 ? '' : 's'} waiting to sync. Another account can never see or send them.
+            </Text>
+            {signOutSyncNote ? (
+              <StatusBanner tone="owed" title="Still unsynced" message={signOutSyncNote} />
+            ) : null}
+            <View className="gap-2">
+              <Button
+                label={isSyncing ? 'Syncing...' : 'Sync now'}
+                loading={isSyncing}
+                disabled={network.isOffline || isSigningOut}
+                onPress={() => void handleSyncBeforeSignOut()}
+              />
+              <Button
+                label="Delete and sign out"
+                variant="destructive"
+                loading={isSigningOut}
+                disabled={isSyncing}
+                onPress={() => void performSignOut(true)}
+              />
+              <Button
+                label="Cancel"
+                variant="secondary"
+                disabled={isSyncing || isSigningOut}
+                onPress={() => setSignOutWarningOpen(false)}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

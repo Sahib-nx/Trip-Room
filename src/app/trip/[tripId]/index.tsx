@@ -11,6 +11,8 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { BalancesTab } from '@/features/balances/BalancesTab';
 import { ChecklistTab } from '@/features/checklist/ChecklistTab';
 import { ExpensesTab } from '@/features/expenses/ExpensesTab';
+import { ConflictResolverModal } from '@/features/offline/ConflictResolverModal';
+import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
 import { useTripDetail, useTripMembers } from '@/features/trips/useTrips';
 import { useTripRealtime } from '@/features/trips/useTripRealtime';
 import { formatDateRange, formatTripType } from '@/features/trips/validation';
@@ -40,6 +42,18 @@ export default function TripDetailScreen() {
   const [addChecklistOpen, setAddChecklistOpen] = useState(false);
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
   const [addKittyOpen, setAddKittyOpen] = useState(false);
+  const [conflictModalOpen, setConflictModalOpen] = useState(false);
+
+  const {
+    isSyncing,
+    getTripCounts,
+    getTripEntries,
+    syncNow,
+    resolveConflictKeepMine,
+    resolveConflictUseTheirs,
+    discardEntry,
+    retryFailedEntry,
+  } = useOfflineQueue();
 
   const tripQuery = useTripDetail(tripId ?? null);
   const membersQuery = useTripMembers(tripId ?? null);
@@ -58,6 +72,9 @@ export default function TripDetailScreen() {
   const isAdmin = Boolean(
     userId && members.some((m) => m.user_id === userId && m.role === 'admin')
   );
+  const tripQueueCounts = tripId ? getTripCounts(tripId) : null;
+  const tripQueueEntries = tripId ? getTripEntries(tripId) : [];
+  const reviewCount = (tripQueueCounts?.conflict ?? 0) + (tripQueueCounts?.failed ?? 0);
 
   function openMembers() {
     if (!tripId) return;
@@ -138,6 +155,42 @@ export default function TripDetailScreen() {
           );
         })}
       </View>
+
+      {/* Compact offline queue status strip (stays visible across all 3 tabs) */}
+      {trip && tripQueueCounts && tripQueueCounts.total > 0 ? (
+        <View className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary px-4 py-2">
+          <View className="flex-1 gap-0.5">
+            <Text variant="label" className="text-foreground">
+              {reviewCount > 0
+                ? `${reviewCount} entr${reviewCount === 1 ? 'y needs' : 'ies need'} review`
+                : `${tripQueueCounts.pending} waiting to sync`}
+            </Text>
+            {reviewCount > 0 && tripQueueCounts.pending > 0 ? (
+              <Text variant="muted">
+                {tripQueueCounts.pending} waiting to sync
+              </Text>
+            ) : null}
+          </View>
+          <View className="flex-row gap-2">
+            {reviewCount > 0 ? (
+              <Button
+                label="Review"
+                variant="owed"
+                onPress={() => setConflictModalOpen(true)}
+              />
+            ) : null}
+            {tripQueueCounts.pending > 0 ? (
+              <Button
+                label={isSyncing ? 'Syncing...' : 'Sync now'}
+                variant="outline"
+                loading={isSyncing}
+                disabled={network.isOffline}
+                onPress={() => void syncNow()}
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : null}
 
       {/* Tab body */}
       {!trip && tripQuery.isError ? (
@@ -273,6 +326,17 @@ export default function TripDetailScreen() {
           </View>
         </View>
       </Modal>
+      <ConflictResolverModal
+        visible={conflictModalOpen}
+        entries={tripQueueEntries}
+        members={members}
+        isOffline={network.isOffline}
+        onClose={() => setConflictModalOpen(false)}
+        onKeepMine={(entryId) => void resolveConflictKeepMine(entryId)}
+        onUseTheirs={(entryId) => void resolveConflictUseTheirs(entryId)}
+        onDiscard={(entryId) => void discardEntry(entryId)}
+        onRetry={(entryId) => void retryFailedEntry(entryId)}
+      />
     </SafeAreaView>
   );
 }

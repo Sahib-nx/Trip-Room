@@ -51,7 +51,7 @@ jobs:
         run: node scripts/verify-contrast.mjs
 
       - name: Run unit tests
-        run: node --test scripts/phase0.test.mjs scripts/phase1.test.mjs scripts/phaseU2.test.mjs scripts/phase2.test.mjs scripts/phase3.test.mjs scripts/phase4.test.mjs scripts/phase5.test.mjs
+        run: node --test scripts/phase0.test.mjs scripts/phase1.test.mjs scripts/phaseU2.test.mjs scripts/phase2.test.mjs scripts/phase3.test.mjs scripts/phase4.test.mjs scripts/phase5.test.mjs scripts/phase6.test.mjs
 
   publish-ota:
     name: Publish EAS Update (production channel)

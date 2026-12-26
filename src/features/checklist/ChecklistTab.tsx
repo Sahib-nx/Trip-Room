@@ -6,6 +6,9 @@ import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
+import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
+import { applyChecklistQueueOverlay, isLocalEntityId } from '@/features/offline/offlineQueueLogic';
+import type { OverlaidChecklistItem } from '@/features/offline/types';
 import type { TripMemberView } from '@/features/trips/tripsApi';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
@@ -56,6 +59,7 @@ export function ChecklistTab({
 }: ChecklistTabProps) {
   const { colors } = useAppTheme();
   const queryClient = useQueryClient();
+  const { entries: queueEntries, idMap, enqueue } = useOfflineQueue();
 
   useChecklistRealtime(tripId);
 
@@ -86,7 +90,11 @@ export function ChecklistTab({
     return map;
   }, [members, userId]);
 
-  const allItems = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data]);
+  const serverItems = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data]);
+  const allItems = useMemo(
+    () => applyChecklistQueueOverlay(serverItems, queueEntries, idMap, tripId, userId),
+    [serverItems, queueEntries, idMap, tripId, userId]
+  );
   const counts = useMemo(
     () => ({
       all: allItems.length,
@@ -100,9 +108,20 @@ export function ChecklistTab({
     [allItems, filter, userId]
   );
 
-  async function handleClaim(item: ChecklistItemRow) {
-    if (claimingId || isOffline) return;
+  async function handleClaim(item: OverlaidChecklistItem) {
+    if (claimingId) return;
     setBannerError(null);
+    if (isOffline) {
+      await enqueue({
+        tripId,
+        entityType: 'checklist_item',
+        entityId: item.id,
+        action: 'claim',
+        expectedVersion: item.version ?? 1,
+        payload: {},
+      });
+      return;
+    }
     setClaimingId(item.id);
     try {
       const result = await claimMutation.mutateAsync({ itemId: item.id, isOffline });
@@ -126,6 +145,18 @@ export function ChecklistTab({
       setUndoItem(null);
     }, 5000);
 
+    if (isOffline || isLocalEntityId(item.id)) {
+      void enqueue({
+        tripId,
+        entityType: 'checklist_item',
+        entityId: item.id,
+        action: 'delete',
+        expectedVersion: item.version ?? 1,
+        payload: {},
+      });
+      return;
+    }
+
     deleteMutation.mutate(
       { itemId: item.id, isOffline },
       {
@@ -144,6 +175,19 @@ export function ChecklistTab({
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     setUndoItem(null);
     setBannerError(null);
+
+    if (isOffline || isLocalEntityId(target.id)) {
+      await enqueue({
+        tripId,
+        entityType: 'checklist_item',
+        entityId: target.id,
+        action: 'restore',
+        expectedVersion: (target.version ?? 1) + 1,
+        payload: {},
+      });
+      return;
+    }
+
     try {
       await restoreMutation.mutateAsync({ itemId: target.id, isOffline });
     } catch (err) {
@@ -151,7 +195,7 @@ export function ChecklistTab({
     }
   }
 
-  function renderItem({ item }: { item: ChecklistItemRow }) {
+  function renderItem({ item }: { item: OverlaidChecklistItem }) {
     const isUnassigned = item.assigned_to === null;
     const assigneeLabel = item.assigned_to
       ? memberNameById.get(item.assigned_to) ?? 'Member'
@@ -202,6 +246,29 @@ export function ChecklistTab({
                   {formatChecklistStatus(item.status).toUpperCase()}
                 </Text>
               </View>
+              {item._syncState ? (
+                <View
+                  className={cn(
+                    'rounded-md px-2 py-0.5',
+                    item._syncState === 'pending' ? 'bg-owed' : 'bg-destructive'
+                  )}
+                >
+                  <Text
+                    variant="mono"
+                    className={
+                      item._syncState === 'pending'
+                        ? 'text-owed-foreground'
+                        : 'text-destructive-foreground'
+                    }
+                  >
+                    {item._syncState === 'pending'
+                      ? 'WAITING TO SYNC'
+                      : item._syncState === 'conflict'
+                        ? 'CONFLICT'
+                        : 'SYNC FAILED'}
+                  </Text>
+                </View>
+              ) : null}
               {assigneeLabel ? (
                 <Text variant="muted">{assigneeLabel}</Text>
               ) : null}
@@ -212,7 +279,7 @@ export function ChecklistTab({
             <Button
               label="I'll bring it"
               loading={claimingId === item.id}
-              disabled={Boolean(claimingId) || isOffline}
+              disabled={Boolean(claimingId)}
               onPress={() => void handleClaim(item)}
             />
           ) : null}
@@ -292,7 +359,7 @@ export function ChecklistTab({
               <StatusBanner
                 tone="owed"
                 title="You are offline"
-                message="Showing cached checklist items. Reconnect to add, claim, or edit."
+                message="Changes are saved on this phone and will sync automatically when you reconnect."
               />
             ) : null}
 
@@ -366,7 +433,6 @@ export function ChecklistTab({
             label="Undo"
             variant="outline"
             loading={restoreMutation.isPending}
-            disabled={isOffline}
             onPress={handleUndoDelete}
           />
         </View>
@@ -380,6 +446,9 @@ export function ChecklistTab({
         onClose={onCloseAddModal}
         onCreated={(created) => {
           onCloseAddModal();
+          if (isLocalEntityId(created.id)) {
+            return;
+          }
           queryClient.setQueryData<ChecklistItemRow[]>(
             checklistQueryKeys.items(tripId),
             (old) => {
@@ -399,6 +468,17 @@ export function ChecklistTab({
           isOffline={isOffline}
           onClose={() => setEditingItem(null)}
           onSavePatch={async (itemId, patch) => {
+            if (isOffline || isLocalEntityId(itemId)) {
+              await enqueue({
+                tripId,
+                entityType: 'checklist_item',
+                entityId: itemId,
+                action: 'update',
+                expectedVersion: editingItem.version ?? 1,
+                payload: { patch },
+              });
+              return;
+            }
             await updateMutation.mutateAsync({ itemId, patch, isOffline });
           }}
           onDelete={handleDelete}

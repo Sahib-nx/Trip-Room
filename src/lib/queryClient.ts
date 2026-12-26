@@ -9,8 +9,8 @@ import { sqliteQueryCacheStorage } from './queryCacheStorage';
 
 export const CACHE_VERSION = 'v1';
 export const CACHE_BUSTER = `triproom-cache-${CACHE_VERSION}`;
-export const QUERY_GC_TIME_MS = 24 * 60 * 60 * 1000; // 24 hours
-export const QUERY_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const QUERY_GC_TIME_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const QUERY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const QUERY_STALE_TIME_MS = 60 * 1000; // 1 minute
 
 /**
