@@ -17,6 +17,7 @@ export function useChecklistItems(tripId: string | null) {
     queryFn: ({ signal }) => fetchChecklistItems(tripId!, signal),
     enabled: Boolean(tripId),
     staleTime: 30 * 1000,
+    refetchOnWindowFocus: 'always',
   });
 }
 

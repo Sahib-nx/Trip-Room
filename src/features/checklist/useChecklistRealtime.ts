@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -9,9 +8,9 @@ import { checklistQueryKeys } from './checklistApi';
 /**
  * Live sync for a trip's checklist items using Supabase Realtime Postgres Changes.
  * Also refetches whenever:
- * - the app returns to the foreground (AppState -> active)
  * - the device reconnects to the internet (NetInfo offline -> online)
  * - the Realtime channel reconnects after a drop (SUBSCRIBED after first connect)
+ * Foreground refresh is handled ONCE by TanStack Query's focusManager (`refetchOnWindowFocus: 'always'`).
  */
 export function useChecklistRealtime(tripId: string | null): void {
   const queryClient = useQueryClient();
@@ -50,12 +49,6 @@ export function useChecklistRealtime(tripId: string | null): void {
         }
       });
 
-    const appStateSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        invalidate();
-      }
-    });
-
     const netUnsub = NetInfo.addEventListener((state) => {
       const offline = state.isConnected === false || state.isInternetReachable === false;
       if (wasOfflineRef.current && !offline) {
@@ -65,7 +58,6 @@ export function useChecklistRealtime(tripId: string | null): void {
     });
 
     return () => {
-      appStateSub.remove();
       netUnsub();
       void supabase?.removeChannel(channel);
       subscribedOnceRef.current = false;

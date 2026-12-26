@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -17,8 +16,8 @@ const COALESCE_MS = 80;
  *
  * Also refetches on:
  * - Realtime channel reconnect (`SUBSCRIBED` after first connect)
- * - App returning to foreground (`AppState` -> `active`)
  * - Network reconnect (`NetInfo` offline -> online)
+ * Foreground refresh is handled ONCE by TanStack Query's focusManager (`refetchOnWindowFocus: 'always'`).
  */
 export function useTripRealtime(tripId: string | null): void {
   const queryClient = useQueryClient();
@@ -106,12 +105,6 @@ export function useTripRealtime(tripId: string | null): void {
         }
       });
 
-    const appStateSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        invalidateAllNow();
-      }
-    });
-
     const netUnsub = NetInfo.addEventListener((state) => {
       const offline = state.isConnected === false || state.isInternetReachable === false;
       if (wasOfflineRef.current === true && !offline) {
@@ -123,7 +116,6 @@ export function useTripRealtime(tripId: string | null): void {
     return () => {
       if (financeTimer) clearTimeout(financeTimer);
       if (tripTimer) clearTimeout(tripTimer);
-      appStateSub.remove();
       netUnsub();
       void supabase?.removeChannel(channel);
       subscribedOnceRef.current = false;

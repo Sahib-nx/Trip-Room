@@ -38,6 +38,7 @@ export function useTripDetail(tripId: string | null) {
     queryFn: ({ signal }) => fetchTripDetail(tripId!, signal),
     enabled: Boolean(tripId),
     staleTime: 60 * 1000,
+    refetchOnWindowFocus: 'always',
   });
 }
 
@@ -47,6 +48,7 @@ export function useTripMembers(tripId: string | null) {
     queryFn: ({ signal }) => fetchTripMembersWithProfiles(tripId!, signal),
     enabled: Boolean(tripId),
     staleTime: 30 * 1000,
+    refetchOnWindowFocus: 'always',
   });
 }
 

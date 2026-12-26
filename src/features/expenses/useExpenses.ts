@@ -14,6 +14,7 @@ export function useTripExpenses(tripId: string | null) {
     queryFn: ({ signal }) => fetchTripExpenses(tripId!, signal),
     enabled: Boolean(tripId),
     staleTime: 30 * 1000,
+    refetchOnWindowFocus: 'always',
   });
 }
 
@@ -23,6 +24,7 @@ export function useTripKittyContributions(tripId: string | null) {
     queryFn: ({ signal }) => fetchTripKittyContributions(tripId!, signal),
     enabled: Boolean(tripId),
     staleTime: 30 * 1000,
+    refetchOnWindowFocus: 'always',
   });
 }
 
