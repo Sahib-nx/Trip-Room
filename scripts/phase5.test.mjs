@@ -641,3 +641,94 @@ describe('Simplified expense flow: linked cash part payment', () => {
     ]);
   });
 });
+
+describe('Always-equal rules: 2-member ₹2,000 scenarios', () => {
+  const sharedTwoThousandByMe = {
+    amount_paise: 200000,
+    payment_source: 'member',
+    paid_by: 'me',
+    kitty_holder_id: null,
+    deleted_at: null,
+    split_mode: 'equal',
+    is_personal: false,
+    splits: [
+      { user_id: 'me', amount_paise: 100000 },
+      { user_id: 'friend', amount_paise: 100000 },
+    ],
+  };
+
+  it('I pay ₹2,000 -> friend owes me ₹1,000', () => {
+    const net = balances.computeNetBalances({
+      memberIds: ['me', 'friend'],
+      expenses: [sharedTwoThousandByMe],
+      kittyContributions: [],
+      settlements: [],
+    });
+    assert.deepEqual(balances.simplifyBalances(net), [
+      { fromUserId: 'friend', toUserId: 'me', amountPaise: 100000 },
+    ]);
+  });
+
+  it('I pay ₹2,000 and friend gave me ₹500 -> friend owes me ₹500', () => {
+    const net = balances.computeNetBalances({
+      memberIds: ['me', 'friend'],
+      expenses: [sharedTwoThousandByMe],
+      kittyContributions: [],
+      settlements: [
+        { from_user_id: 'friend', to_user_id: 'me', amount_paise: 50000, status: 'confirmed' },
+      ],
+    });
+    assert.deepEqual(balances.simplifyBalances(net), [
+      { fromUserId: 'friend', toUserId: 'me', amountPaise: 50000 },
+    ]);
+  });
+
+  it('I pay ₹2,000 and friend pays ₹1,000 -> friend owes me ₹500', () => {
+    const net = balances.computeNetBalances({
+      memberIds: ['me', 'friend'],
+      expenses: [
+        sharedTwoThousandByMe,
+        {
+          amount_paise: 100000,
+          payment_source: 'member',
+          paid_by: 'friend',
+          kitty_holder_id: null,
+          deleted_at: null,
+          split_mode: 'equal',
+          is_personal: false,
+          splits: [
+            { user_id: 'me', amount_paise: 50000 },
+            { user_id: 'friend', amount_paise: 50000 },
+          ],
+        },
+      ],
+      kittyContributions: [],
+      settlements: [],
+    });
+    assert.deepEqual(balances.simplifyBalances(net), [
+      { fromUserId: 'friend', toUserId: 'me', amountPaise: 50000 },
+    ]);
+  });
+
+  it('I pay ₹2,000 marked personal -> nobody owes anything', () => {
+    const net = balances.computeNetBalances({
+      memberIds: ['me', 'friend'],
+      expenses: [
+        {
+          amount_paise: 200000,
+          payment_source: 'member',
+          paid_by: 'me',
+          kitty_holder_id: null,
+          deleted_at: null,
+          split_mode: 'equal',
+          is_personal: true,
+          splits: [{ user_id: 'me', amount_paise: 200000 }],
+        },
+      ],
+      kittyContributions: [],
+      settlements: [],
+    });
+    assert.deepEqual(net, { me: 0, friend: 0 });
+    assert.deepEqual(balances.simplifyBalances(net), []);
+  });
+});

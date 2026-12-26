@@ -916,30 +916,13 @@ export function ExpenseFormModal({
               </Text>
             )}
 
-            {/* Concise read-only split summary (no "Split among" or custom inputs) */}
-            {!isPersonal && finalSplitsInfo.splits.length > 0 ? (
-              <View className="gap-1 rounded-lg bg-muted p-3">
-                <Text variant="label" className="text-foreground">
-                  {isLegacyCustomExpense
-                    ? 'Saved custom split (older trip — kept unchanged)'
-                    : isLegacyEqualExpense
-                      ? `Split equally among ${finalSplitsInfo.splits.length} saved member${finalSplitsInfo.splits.length === 1 ? '' : 's'}`
-                      : `Split equally across all ${finalSplitsInfo.splits.length} member${finalSplitsInfo.splits.length === 1 ? '' : 's'}`}
-                </Text>
-                {finalSplitsInfo.legacyAmountLockedError ? (
-                  <Text variant="muted" className="text-owed">
-                    {finalSplitsInfo.legacyAmountLockedError}
-                  </Text>
-                ) : (
-                  <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
-                    {isLegacyCustomExpense
-                      ? finalSplitsInfo.splits
-                          .map((s) => `${memberName(s.user_id)}: ${formatPaise(s.amount_paise)}`)
-                          .join(' · ')
-                      : `Share per person: ${formatPaise(finalSplitsInfo.splits[0].amount_paise)}${finalSplitsInfo.splits.length > 1 && parsedAmount && parsedAmount % finalSplitsInfo.splits.length !== 0 ? ' (leftover paise +₹0.01 in fixed order)' : ''}`}
-                  </Text>
-                )}
-              </View>
+            {/* Legacy custom-split lock notice only (no share preview) */}
+            {!isPersonal && finalSplitsInfo.legacyAmountLockedError ? (
+              <StatusBanner
+                tone="owed"
+                title="Saved custom split kept unchanged"
+                message={finalSplitsInfo.legacyAmountLockedError}
+              />
             ) : null}
 
             {/* Optional "Someone already gave me part" — new expense I paid, online only, not personal */}
