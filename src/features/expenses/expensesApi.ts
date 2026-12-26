@@ -12,7 +12,7 @@ import type {
 import type { SplitEntry } from './money';
 
 const EXPENSE_COLUMNS =
-  'id, trip_id, title, amount_paise, payment_source, paid_by, kitty_holder_id, expense_date, split_mode, client_request_id, version, deleted_at, deleted_by, created_by, updated_by, created_at, updated_at';
+  'id, trip_id, title, amount_paise, payment_source, paid_by, kitty_holder_id, expense_date, split_mode, is_personal, client_request_id, version, deleted_at, deleted_by, created_by, updated_by, created_at, updated_at';
 
 const SPLIT_COLUMNS = 'expense_id, trip_id, user_id, amount_paise';
 
@@ -38,6 +38,7 @@ export interface ExpenseSnapshot {
   kitty_holder_name: string | null;
   expense_date: string;
   split_mode: ExpenseSplitMode;
+  is_personal?: boolean;
   version: number;
   deleted_at: string | null;
   splits: { user_id: string; user_name: string; amount_paise: number }[];
@@ -177,6 +178,8 @@ export async function fetchFinanceHistory(
 
 function mapRpcErrorMessage(code: string): string {
   switch (code) {
+    case 'KITTY_CANNOT_BE_PERSONAL':
+      return 'Expenses paid from the shared kitty cannot be marked personal.';
     case 'TRIP_ENDED':
       return 'This trip has ended. Ask an admin to reopen it before changing expenses or kitty entries.';
     case 'NOT_TRIP_MEMBER':
@@ -258,6 +261,7 @@ export async function createExpense(input: {
   kittyHolderId: string | null;
   expenseDate: string;
   splitMode: ExpenseSplitMode;
+  isPersonal?: boolean;
   splits: SplitEntry[];
   clientRequestId: string;
   isOffline: boolean;
@@ -281,6 +285,7 @@ export async function createExpense(input: {
     p_split_mode: input.splitMode,
     p_splits: input.splits.map((s) => ({ user_id: s.user_id, amount_paise: s.amount_paise })),
     p_client_request_id: input.clientRequestId,
+    p_is_personal: input.paymentSource === 'kitty' ? false : Boolean(input.isPersonal),
   });
   if (error) throw normalizeError(error, { isOffline: input.isOffline });
   return parseExpenseOutcome(data);
@@ -296,6 +301,7 @@ export async function updateExpense(input: {
   kittyHolderId: string | null;
   expenseDate: string;
   splitMode: ExpenseSplitMode;
+  isPersonal?: boolean | null;
   splits: SplitEntry[];
   isOffline: boolean;
 }): Promise<ExpenseMutationOutcome> {
@@ -318,6 +324,7 @@ export async function updateExpense(input: {
     p_expense_date: input.expenseDate.trim(),
     p_split_mode: input.splitMode,
     p_splits: input.splits.map((s) => ({ user_id: s.user_id, amount_paise: s.amount_paise })),
+    p_is_personal: input.paymentSource === 'kitty' ? false : (input.isPersonal ?? null),
   });
   if (error) throw normalizeError(error, { isOffline: input.isOffline });
   return parseExpenseOutcome(data);

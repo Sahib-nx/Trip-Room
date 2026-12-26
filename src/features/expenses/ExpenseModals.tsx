@@ -22,6 +22,7 @@ import type {
   ExpensePaymentSource,
   ExpenseSplitMode,
   KittyContributionRow,
+  TripSplitStyle,
 } from '@/types/database';
 import {
   createExpense,
@@ -55,6 +56,7 @@ function todayIso(): string {
 export interface ExpenseFormModalProps {
   visible: boolean;
   tripId: string;
+  tripSplitStyle: TripSplitStyle;
   userId: string | null;
   members: TripMemberView[];
   holderRemainingPaise: Record<string, number>;
@@ -68,6 +70,7 @@ export interface ExpenseFormModalProps {
 export function ExpenseFormModal({
   visible,
   tripId,
+  tripSplitStyle,
   userId,
   members,
   holderRemainingPaise,
@@ -115,18 +118,26 @@ export function ExpenseFormModal({
   const [splitMode, setSplitMode] = useState<ExpenseSplitMode>(
     existingExpense?.split_mode ?? 'equal'
   );
+  const isEqualAllTrip = tripSplitStyle === 'equal_all';
+  const [isPersonal, setIsPersonal] = useState<boolean>(
+    existingExpense?.is_personal ?? false
+  );
   const memberIds = useMemo(() => members.map((m) => m.user_id), [members]);
   const splitTouchedRef = useRef(Boolean(existingExpense));
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    existingExpense
-      ? existingExpense.splits.map((s) => s.user_id)
-      : getDefaultSplitMemberIds({
-          paymentSource: 'member',
-          adderUserId: userId,
-          memberIds: members.map((m) => m.user_id),
-        })
-  );
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    if (existingExpense) {
+      return existingExpense.splits.map((s) => s.user_id);
+    }
+    if (isEqualAllTrip) {
+      return members.map((m) => m.user_id);
+    }
+    return getDefaultSplitMemberIds({
+      paymentSource: 'member',
+      adderUserId: userId,
+      memberIds: members.map((m) => m.user_id),
+    });
+  });
   const [customInputs, setCustomInputs] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
     if (existingExpense) {
@@ -146,9 +157,19 @@ export function ExpenseFormModal({
 
   const parsedAmount = parseRupeesToPaise(amountInput);
 
+  const effectiveSplitIds = useMemo(() => {
+    if (isPersonal && paymentSource === 'member') {
+      return paidBy ? [paidBy] : [];
+    }
+    if (isEqualAllTrip && splitMode === 'equal') {
+      return memberIds;
+    }
+    return selectedIds;
+  }, [isPersonal, paymentSource, paidBy, isEqualAllTrip, splitMode, memberIds, selectedIds]);
+
   const equalSplits = useMemo(
-    () => (parsedAmount ? computeEqualSplits(parsedAmount, selectedIds) : []),
-    [parsedAmount, selectedIds]
+    () => (parsedAmount ? computeEqualSplits(parsedAmount, effectiveSplitIds) : []),
+    [parsedAmount, effectiveSplitIds]
   );
 
   const customSplitsData = useMemo(() => {
@@ -194,12 +215,12 @@ export function ExpenseFormModal({
   const splitNotice = useMemo(
     () =>
       getSplitNoticeState({
-        selectedIds,
+        selectedIds: effectiveSplitIds,
         adderUserId: userId,
         paymentSource,
         paidBy,
       }),
-    [selectedIds, userId, paymentSource, paidBy]
+    [effectiveSplitIds, userId, paymentSource, paidBy]
   );
 
   const memberName = (id: string) =>
@@ -207,10 +228,14 @@ export function ExpenseFormModal({
 
   function handlePaymentSourceChange(nextSource: ExpensePaymentSource) {
     setPaymentSource(nextSource);
+    if (nextSource === 'kitty') {
+      // Fix #3: Kitty expenses can never be marked personal.
+      setIsPersonal(false);
+    }
     if (!existingExpense && !splitTouchedRef.current) {
       setSelectedIds(
         getDefaultSplitMemberIds({
-          paymentSource: nextSource,
+          paymentSource: isEqualAllTrip ? 'kitty' : nextSource,
           adderUserId: userId,
           memberIds,
         })
@@ -234,6 +259,7 @@ export function ExpenseFormModal({
     setKittyHolderId(latest.kitty_holder_id);
     setExpenseDate(latest.expense_date);
     setSplitMode(latest.split_mode);
+    setIsPersonal(Boolean(latest.is_personal));
     setSelectedIds(latest.splits.map((s) => s.user_id));
     splitTouchedRef.current = true;
     const map: Record<string, string> = {};
@@ -264,7 +290,7 @@ export function ExpenseFormModal({
       setFormError(dErr);
       return;
     }
-    if (selectedIds.length === 0) {
+    if (effectiveSplitIds.length === 0) {
       setFormError('Select at least one member to split this expense.');
       return;
     }
@@ -277,8 +303,13 @@ export function ExpenseFormModal({
       return;
     }
 
+    const effectivePersonal = paymentSource === 'member' && isPersonal;
+    const effectiveMode: ExpenseSplitMode = effectivePersonal ? 'equal' : splitMode;
+
     let finalSplits: SplitEntry[];
-    if (splitMode === 'equal') {
+    if (effectivePersonal) {
+      finalSplits = [{ user_id: paidBy!, amount_paise: parsedAmount }];
+    } else if (effectiveMode === 'equal') {
       finalSplits = equalSplits;
     } else {
       if (!customValidation?.valid) {
@@ -300,7 +331,8 @@ export function ExpenseFormModal({
             paidBy,
             kittyHolderId,
             expenseDate,
-            splitMode,
+            splitMode: effectiveMode,
+            isPersonal: effectivePersonal,
             splits: finalSplits,
             isOffline,
           })
@@ -312,7 +344,8 @@ export function ExpenseFormModal({
             paidBy,
             kittyHolderId,
             expenseDate,
-            splitMode,
+            splitMode: effectiveMode,
+            isPersonal: effectivePersonal,
             splits: finalSplits,
             clientRequestId: clientRequestIdRef.current,
             isOffline,
@@ -551,79 +584,134 @@ export function ExpenseFormModal({
               </View>
             )}
 
-            {/* Split mode */}
-            <View className="gap-2">
-              <Text variant="label">Split mode</Text>
-              <View className="flex-row gap-2 rounded-lg bg-muted p-1">
-                {(
-                  [
-                    { value: 'equal', label: 'Equal' },
-                    { value: 'custom', label: 'Custom amounts' },
-                  ] as const
-                ).map((opt) => {
-                  const selected = splitMode === opt.value;
-                  return (
-                    <Pressable
-                      key={opt.value}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      onPress={() => setSplitMode(opt.value)}
-                      className={cn(
-                        'min-h-12 flex-1 items-center justify-center rounded-md px-2',
-                        selected ? 'bg-primary' : 'bg-transparent'
-                      )}
-                    >
-                      <Text
-                        variant="label"
-                        className={selected ? 'text-primary-foreground' : 'text-foreground'}
+            {/* Personal switch on equal_all trips (disabled/hidden for kitty) */}
+            {paymentSource === 'member' && (isEqualAllTrip || isPersonal) ? (
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityLabel="Personal, don't split"
+                accessibilityState={{ checked: isPersonal }}
+                onPress={() => {
+                  const next = !isPersonal;
+                  setIsPersonal(next);
+                  if (next) setSplitMode('equal');
+                }}
+                className={cn(
+                  'min-h-12 flex-row items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5',
+                  isPersonal ? 'border-owed bg-secondary' : 'border-input bg-card'
+                )}
+              >
+                <View className="flex-1 gap-0.5">
+                  <Text variant="label">Personal, don&apos;t split</Text>
+                  <Text variant="muted">
+                    {isPersonal
+                      ? 'Assigned 100% to the payer. Excluded from shared balances.'
+                      : 'Off — split equally across all trip members.'}
+                  </Text>
+                </View>
+                <View
+                  className={cn(
+                    'rounded-md px-2.5 py-1',
+                    isPersonal ? 'bg-owed' : 'bg-muted'
+                  )}
+                >
+                  <Text
+                    variant="mono"
+                    className={isPersonal ? 'text-owed-foreground' : 'text-muted-foreground'}
+                  >
+                    {isPersonal ? 'ON' : 'OFF'}
+                  </Text>
+                </View>
+              </Pressable>
+            ) : paymentSource === 'kitty' && isEqualAllTrip ? (
+              <Text variant="muted">
+                Kitty expenses are shared across all members and can&apos;t be marked personal.
+              </Text>
+            ) : null}
+
+            {/* Split mode (hidden for personal expenses; hidden on equal_all unless editing custom) */}
+            {!isPersonal && (!isEqualAllTrip || splitMode === 'custom') ? (
+              <View className="gap-2">
+                <Text variant="label">Split mode</Text>
+                <View className="flex-row gap-2 rounded-lg bg-muted p-1">
+                  {(
+                    [
+                      { value: 'equal', label: 'Equal' },
+                      { value: 'custom', label: 'Custom amounts' },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = splitMode === opt.value;
+                    return (
+                      <Pressable
+                        key={opt.value}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        onPress={() => setSplitMode(opt.value)}
+                        className={cn(
+                          'min-h-12 flex-1 items-center justify-center rounded-md px-2',
+                          selected ? 'bg-primary' : 'bg-transparent'
+                        )}
                       >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <Text
+                          variant="label"
+                          className={selected ? 'text-primary-foreground' : 'text-foreground'}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
-            </View>
+            ) : null}
 
             {/* Selected members & split preview */}
             <View className="gap-2">
-              <Text variant="label">Split among ({selectedIds.length})</Text>
-              <View className="flex-row flex-wrap gap-2">
-                {members.map((m) => {
-                  const selected = selectedIds.includes(m.user_id);
-                  return (
-                    <Pressable
-                      key={m.user_id}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: selected }}
-                      onPress={() => toggleMember(m.user_id)}
-                      className={cn(
-                        'min-h-12 items-center justify-center rounded-lg border px-3.5',
-                        selected ? 'border-primary bg-primary' : 'border-input bg-card'
-                      )}
-                    >
-                      <Text
-                        variant="label"
-                        className={selected ? 'text-primary-foreground' : 'text-foreground'}
-                      >
-                        {m.display_name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Text variant="label">
+                {isPersonal
+                  ? 'Personal expense (not split)'
+                  : isEqualAllTrip && splitMode === 'equal'
+                    ? `Shared equally among all ${members.length} members`
+                    : `Split among (${selectedIds.length})`}
+              </Text>
 
-              {splitNotice.soloKind === 'only_you' ? (
+              {!isPersonal && (!isEqualAllTrip || splitMode === 'custom') ? (
+                <View className="flex-row flex-wrap gap-2">
+                  {members.map((m) => {
+                    const selected = selectedIds.includes(m.user_id);
+                    return (
+                      <Pressable
+                        key={m.user_id}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: selected }}
+                        onPress={() => toggleMember(m.user_id)}
+                        className={cn(
+                          'min-h-12 items-center justify-center rounded-lg border px-3.5',
+                          selected ? 'border-primary bg-primary' : 'border-input bg-card'
+                        )}
+                      >
+                        <Text
+                          variant="label"
+                          className={selected ? 'text-primary-foreground' : 'text-foreground'}
+                        >
+                          {m.display_name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {!isPersonal && splitNotice.soloKind === 'only_you' ? (
                 <Text variant="muted" className="text-owed">
                   Only you, not shared. Tap other members above to split.
                 </Text>
-              ) : splitNotice.soloKind === 'only_other' && splitNotice.soloMemberId ? (
+              ) : !isPersonal && splitNotice.soloKind === 'only_other' && splitNotice.soloMemberId ? (
                 <Text variant="muted" className="text-owed">
                   Only {memberName(splitNotice.soloMemberId)}, not shared. Tap other members above to split.
                 </Text>
               ) : null}
 
-              {splitMode === 'equal' && equalSplits.length > 0 ? (
+              {(isPersonal || splitMode === 'equal') && equalSplits.length > 0 ? (
                 <View className="gap-1 rounded-lg bg-muted p-3">
                   {equalSplits.length > 1 ? (
                     <Text variant="muted">

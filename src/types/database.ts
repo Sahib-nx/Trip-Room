@@ -7,6 +7,7 @@ export type Json =
   | Json[];
 
 export type TripType = 'trip' | 'trek' | 'camp';
+export type TripSplitStyle = 'equal_all' | 'per_expense';
 export type TripMemberRole = 'admin' | 'member';
 export type TripInvitationStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
 export type ChecklistItemStatus = 'needed' | 'claimed' | 'packed';
@@ -49,6 +50,7 @@ export type ExpenseRow = {
   kitty_holder_id: string | null;
   expense_date: string;
   split_mode: ExpenseSplitMode;
+  is_personal: boolean;
   client_request_id: string | null;
   version: number;
   deleted_at: string | null;
@@ -153,6 +155,7 @@ export type TripRow = {
   start_date: string;
   end_date: string;
   created_by: string;
+  split_style: TripSplitStyle;
   ended_at: string | null;
   ended_by: string | null;
   created_at: string;
@@ -375,8 +378,16 @@ export type Database = {
           p_trip_type: string;
           p_start_date: string;
           p_end_date: string;
+          p_split_style?: string;
         };
         Returns: TripRow;
+      };
+      set_trip_split_style: {
+        Args: {
+          p_trip_id: string;
+          p_split_style: string;
+        };
+        Returns: Json;
       };
       search_users_by_username: {
         Args: { p_prefix: string };
@@ -430,6 +441,7 @@ export type Database = {
           p_split_mode: string;
           p_splits: Json;
           p_client_request_id?: string | null;
+          p_is_personal?: boolean;
         };
         Returns: Json;
       };
@@ -445,6 +457,7 @@ export type Database = {
           p_expense_date: string;
           p_split_mode: string;
           p_splits: Json;
+          p_is_personal?: boolean | null;
         };
         Returns: Json;
       };

@@ -35,6 +35,7 @@ import type { SettlementRow, TripRow } from '@/types/database';
 import {
   applyPendingSettlementCoverage,
   buildTripSummaryText,
+  computeBalancesBreakdown,
   computeNetBalances,
   orderTransfersForUser,
   simplifyBalances,
@@ -144,6 +145,21 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
     () => toOrderedMemberBalances(balancesMap, userId),
     [balancesMap, userId]
   );
+
+  const breakdown = useMemo(
+    () =>
+      computeBalancesBreakdown({
+        memberIds: members.map((m) => m.user_id),
+        expenses,
+        kittyContributions: kittyRows,
+        settlements,
+        balancesByUserId: balancesMap,
+        currentUserId: userId,
+      }),
+    [members, expenses, kittyRows, settlements, balancesMap, userId]
+  );
+
+  const isEqualAllTrip = trip.split_style === 'equal_all';
 
   const coveredTransfers = useMemo(() => {
     const raw = simplifyBalances(balancesMap);
@@ -377,7 +393,7 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
           />
         ) : null}
 
-        {/* My net balance summary */}
+        {/* 1. Total spent (+ equal-all summary) & Share / End controls */}
         {isLoadingInitial ? (
           <Card>
             <CardContent className="gap-3 py-2">
@@ -388,23 +404,74 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
         ) : (
           <Card>
             <CardContent className="gap-0">
-              <Text variant="muted">Your net balance</Text>
-              <Text
-                variant="money"
-                className={
-                  myNetBalance > 0
-                    ? 'text-primary'
-                    : myNetBalance < 0
-                      ? 'text-owed'
-                      : 'text-foreground'
-                }
-              >
-                {myNetBalance > 0
-                  ? `You get ${formatPaise(myNetBalance)}`
-                  : myNetBalance < 0
-                    ? `You owe ${formatPaise(-myNetBalance)}`
-                    : `All settled (${formatPaise(0)})`}
-              </Text>
+              <View className="flex-row items-start justify-between gap-3">
+                <View className="flex-1 gap-0.5">
+                  <Text variant="muted">Total spent</Text>
+                  <Text variant="money" className="text-foreground">
+                    {formatPaise(breakdown.tripTotalPaise)}
+                  </Text>
+                </View>
+                <View className="items-end gap-0.5">
+                  <Text variant="muted">Your balance</Text>
+                  <Text
+                    variant="heading"
+                    style={{ fontVariant: ['tabular-nums'] }}
+                    className={
+                      myNetBalance > 0
+                        ? 'text-primary'
+                        : myNetBalance < 0
+                          ? 'text-owed'
+                          : 'text-foreground'
+                    }
+                  >
+                    {myNetBalance > 0
+                      ? `Gets ${formatPaise(myNetBalance)}`
+                      : myNetBalance < 0
+                        ? `Owes ${formatPaise(-myNetBalance)}`
+                        : 'Settled'}
+                  </Text>
+                </View>
+              </View>
+
+              {isEqualAllTrip ? (
+                <>
+                  <CardDivider />
+                  <View className="gap-1.5">
+                    <View className="flex-row items-baseline justify-between">
+                      <Text variant="muted">Split style</Text>
+                      <Text variant="label" className="text-primary">
+                        Split total equally
+                      </Text>
+                    </View>
+                    <View className="flex-row items-baseline justify-between">
+                      <Text variant="muted">Total shared</Text>
+                      <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
+                        {formatPaise(breakdown.sharedTotalPaise)}
+                      </Text>
+                    </View>
+                    <View className="flex-row items-baseline justify-between">
+                      <Text variant="muted">Members</Text>
+                      <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
+                        {breakdown.memberCount}
+                      </Text>
+                    </View>
+                    <View className="flex-row items-baseline justify-between">
+                      <Text variant="muted">Share per person</Text>
+                      <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
+                        {formatPaise(breakdown.equalSharePerMemberPaise)}
+                      </Text>
+                    </View>
+                    {breakdown.personalTotalPaise > 0 ? (
+                      <View className="flex-row items-baseline justify-between">
+                        <Text variant="muted">Personal (not split)</Text>
+                        <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                          {formatPaise(breakdown.personalTotalPaise)}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </>
+              ) : null}
 
               <CardDivider />
 
@@ -430,6 +497,82 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             </CardContent>
           </Card>
         )}
+
+        {/* 2. Each member's paid amount, share, and net balance */}
+        {!isLoadingInitial && breakdown.memberRows.length > 0 ? (
+          <View className="gap-2">
+            <Text variant="label" className="text-muted-foreground">
+              Member breakdown
+            </Text>
+            <Card className="overflow-hidden p-0">
+              <View className="flex-row items-center border-b border-border bg-muted px-4 py-2">
+                <Text variant="mono" className="flex-1 text-muted-foreground">
+                  MEMBER
+                </Text>
+                <Text variant="mono" className="w-20 text-right text-muted-foreground">
+                  PAID
+                </Text>
+                <Text variant="mono" className="w-20 text-right text-muted-foreground">
+                  SHARE
+                </Text>
+                <Text variant="mono" className="w-24 text-right text-muted-foreground">
+                  BALANCE
+                </Text>
+              </View>
+              {breakdown.memberRows.map((row, idx) => {
+                const name = getDisplayName(row.userId);
+                const balText =
+                  row.netBalancePaise > 0
+                    ? `+${formatPaise(row.netBalancePaise)}`
+                    : row.netBalancePaise < 0
+                      ? formatPaise(row.netBalancePaise)
+                      : formatPaise(0);
+                return (
+                  <View
+                    key={row.userId}
+                    accessibilityLabel={`${name}: paid ${formatPaise(row.paidPaise)}, share ${formatPaise(row.sharePaise)}, balance ${balText}`}
+                    className={cn(
+                      'flex-row items-center px-4 py-3',
+                      idx < breakdown.memberRows.length - 1 && 'border-b border-border'
+                    )}
+                  >
+                    <Text variant="label" numberOfLines={1} className="flex-1 pr-2">
+                      {name}
+                    </Text>
+                    <Text
+                      variant="muted"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                      className="w-20 text-right"
+                    >
+                      {formatPaise(row.paidPaise)}
+                    </Text>
+                    <Text
+                      variant="muted"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                      className="w-20 text-right"
+                    >
+                      {formatPaise(row.sharePaise)}
+                    </Text>
+                    <Text
+                      variant="label"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                      className={cn(
+                        'w-24 text-right',
+                        row.netBalancePaise > 0
+                          ? 'text-primary'
+                          : row.netBalancePaise < 0
+                            ? 'text-owed'
+                            : 'text-muted-foreground'
+                      )}
+                    >
+                      {balText}
+                    </Text>
+                  </View>
+                );
+              })}
+            </Card>
+          </View>
+        ) : null}
 
         {/* Pending confirmations (receiver confirms / payer cancels) */}
         {pendingSettlements.length > 0 ? (
@@ -633,53 +776,6 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             })
           )}
         </View>
-
-        {/* All members' balances */}
-        {orderedBalances.length > 0 ? (
-          <View className="gap-2">
-            <Text variant="label" className="text-muted-foreground">
-              Member balances
-            </Text>
-            <Card className="p-0 overflow-hidden">
-              {orderedBalances.map((row, idx) => {
-                const name = getDisplayName(row.userId);
-                const statusText =
-                  row.netBalancePaise > 0
-                    ? `Gets ${formatPaise(row.netBalancePaise)}`
-                    : row.netBalancePaise < 0
-                      ? `Owes ${formatPaise(-row.netBalancePaise)}`
-                      : 'Settled';
-                return (
-                  <View
-                    key={row.userId}
-                    accessibilityLabel={`${name}: ${statusText}`}
-                    className={cn(
-                      'flex-row items-center justify-between gap-3 px-4 py-3',
-                      idx < orderedBalances.length - 1 && 'border-b border-border'
-                    )}
-                  >
-                    <Text variant="label" numberOfLines={1} className="flex-1">
-                      {name}
-                    </Text>
-                    <Text
-                      variant="label"
-                      style={{ fontVariant: ['tabular-nums'] }}
-                      className={
-                        row.netBalancePaise > 0
-                          ? 'text-primary'
-                          : row.netBalancePaise < 0
-                            ? 'text-owed'
-                            : 'text-muted-foreground'
-                      }
-                    >
-                      {statusText}
-                    </Text>
-                  </View>
-                );
-              })}
-            </Card>
-          </View>
-        ) : null}
 
         {/* Past settlements log */}
         {pastSettlements.length > 0 ? (

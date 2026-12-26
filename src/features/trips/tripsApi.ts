@@ -6,6 +6,7 @@ import type {
   TripInviteLinkRow,
   TripMemberRole,
   TripRow,
+  TripSplitStyle,
   TripType,
   UserSearchResult,
 } from '@/types/database';
@@ -16,7 +17,7 @@ import {
 } from './validation';
 
 const TRIP_COLUMNS =
-  'id, name, trip_type, start_date, end_date, created_by, ended_at, ended_by, created_at, updated_at';
+  'id, name, trip_type, start_date, end_date, created_by, split_style, ended_at, ended_by, created_at, updated_at';
 const INVITE_LINK_COLUMNS = 'trip_id, token, short_code, expires_at, created_by, updated_at';
 
 export interface MyTripListItem extends TripRow {
@@ -307,6 +308,7 @@ export async function createTrip(input: {
   tripType: TripType;
   startDate: string;
   endDate: string;
+  splitStyle?: TripSplitStyle;
   isOffline: boolean;
 }): Promise<TripRow> {
   if (input.isOffline) {
@@ -322,9 +324,63 @@ export async function createTrip(input: {
     p_trip_type: input.tripType,
     p_start_date: input.startDate.trim(),
     p_end_date: input.endDate.trim(),
+    p_split_style: input.splitStyle ?? 'equal_all',
   });
   if (error) throw normalizeError(error, { isOffline: input.isOffline });
   return data;
+}
+
+export type SetSplitStyleResult =
+  | {
+      ok: true;
+      trip: TripRow;
+      recomputedCount: number;
+      skippedCustomCount: number;
+      skippedPersonalCount: number;
+      skippedDepartedCount: number;
+    }
+  | { ok: false; errorCode: string; message: string };
+
+export async function setTripSplitStyle(input: {
+  tripId: string;
+  splitStyle: TripSplitStyle;
+  isOffline: boolean;
+}): Promise<SetSplitStyleResult> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to change the split style.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('set_trip_split_style', {
+    p_trip_id: input.tripId,
+    p_split_style: input.splitStyle,
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+
+  const obj = data as Record<string, unknown> | null;
+  if (obj && obj.ok === true && obj.trip) {
+    const stats = (obj.stats as Record<string, unknown> | undefined) ?? {};
+    return {
+      ok: true,
+      trip: obj.trip as TripRow,
+      recomputedCount: Number(stats.recomputed_count ?? 0),
+      skippedCustomCount: Number(stats.skipped_custom_count ?? 0),
+      skippedPersonalCount: Number(stats.skipped_personal_count ?? 0),
+      skippedDepartedCount: Number(stats.skipped_departed_count ?? 0),
+    };
+  }
+
+  const code = String(obj?.error_code ?? 'UNKNOWN');
+  const message =
+    code === 'TRIP_ENDED'
+      ? 'This trip has ended. Reopen it before changing the split style.'
+      : code === 'NOT_TRIP_ADMIN'
+        ? 'Only trip admins can change the split style.'
+        : 'Could not update the split style. Please try again.';
+  return { ok: false, errorCode: code, message };
 }
 
 export async function searchUsersByUsername(

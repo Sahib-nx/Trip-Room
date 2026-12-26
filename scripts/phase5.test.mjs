@@ -363,3 +363,170 @@ describe('Phase 5 WhatsApp share summary', () => {
     assert.match(text, /Shared via Trip Room/);
   });
 });
+
+describe('Phase 5B split styles, breakdown & switch preview', () => {
+  it('₹3,000 and ₹300 between two people gives one payment of ₹1,350.00', () => {
+    const preview = balances.previewSplitStyleChange({
+      targetStyle: 'equal_all',
+      memberIds: ['a', 'b'],
+      expenses: [
+        {
+          amount_paise: 300000,
+          payment_source: 'member',
+          paid_by: 'a',
+          kitty_holder_id: null,
+          deleted_at: null,
+          split_mode: 'equal',
+          is_personal: false,
+          splits: [{ user_id: 'a', amount_paise: 300000 }],
+        },
+        {
+          amount_paise: 30000,
+          payment_source: 'member',
+          paid_by: 'b',
+          kitty_holder_id: null,
+          deleted_at: null,
+          split_mode: 'equal',
+          is_personal: false,
+          splits: [{ user_id: 'b', amount_paise: 30000 }],
+        },
+      ],
+      kittyContributions: [],
+      settlements: [],
+    });
+
+    assert.equal(preview.recomputedCount, 2);
+    assert.deepEqual(preview.afterBalances, { a: 135000, b: -135000 });
+    assert.deepEqual(preview.afterTransfers, [
+      { fromUserId: 'b', toUserId: 'a', amountPaise: 135000 },
+    ]);
+  });
+
+  it('equal-split breakdown: ₹500 between 2 people -> ₹500 total, ₹250 share, ₹250 owed', () => {
+    const expenses = [
+      {
+        amount_paise: 50000,
+        payment_source: 'member',
+        paid_by: 'a',
+        kitty_holder_id: null,
+        deleted_at: null,
+        split_mode: 'equal',
+        is_personal: false,
+        splits: [
+          { user_id: 'a', amount_paise: 25000 },
+          { user_id: 'b', amount_paise: 25000 },
+        ],
+      },
+      {
+        amount_paise: 10000,
+        payment_source: 'member',
+        paid_by: 'a',
+        kitty_holder_id: null,
+        deleted_at: null,
+        split_mode: 'equal',
+        is_personal: true,
+        splits: [{ user_id: 'a', amount_paise: 10000 }],
+      },
+    ];
+    const balMap = balances.computeNetBalances({
+      memberIds: ['a', 'b'],
+      expenses,
+      kittyContributions: [],
+      settlements: [],
+    });
+    const bd = balances.computeBalancesBreakdown({
+      memberIds: ['a', 'b'],
+      expenses,
+      kittyContributions: [],
+      settlements: [],
+      balancesByUserId: balMap,
+      currentUserId: 'a',
+    });
+
+    assert.equal(bd.tripTotalPaise, 60000);
+    assert.equal(bd.sharedTotalPaise, 50000);
+    assert.equal(bd.personalTotalPaise, 10000);
+    assert.equal(bd.memberCount, 2);
+    assert.equal(bd.equalSharePerMemberPaise, 25000);
+    assert.deepEqual(bd.memberRows, [
+      { userId: 'a', paidPaise: 60000, sharePaise: 35000, netBalancePaise: 25000 },
+      { userId: 'b', paidPaise: 0, sharePaise: 25000, netBalancePaise: -25000 },
+    ]);
+  });
+
+  it('switch preview keeps custom splits, personal expenses, departed members, and confirmed settlements', () => {
+    const preview = balances.previewSplitStyleChange({
+      targetStyle: 'equal_all',
+      memberIds: ['a', 'b'],
+      expenses: [
+        {
+          // Should be recomputed equally across a & b (5000 each -> a +5000, b -5000)
+          amount_paise: 10000,
+          payment_source: 'member',
+          paid_by: 'a',
+          kitty_holder_id: null,
+          deleted_at: null,
+          split_mode: 'equal',
+          is_personal: false,
+          splits: [{ user_id: 'a', amount_paise: 10000 }],
+        },
+        {
+          // Personal: skipped
+          amount_paise: 2000,
+          payment_source: 'member',
+          paid_by: 'a',
+          kitty_holder_id: null,
+          deleted_at: null,
+          split_mode: 'equal',
+          is_personal: true,
+          splits: [{ user_id: 'a', amount_paise: 2000 }],
+        },
+        {
+          // Custom: NOT rewritten (a +2000, b -2000)
+          amount_paise: 10000,
+          payment_source: 'member',
+          paid_by: 'a',
+          kitty_holder_id: null,
+          deleted_at: null,
+          split_mode: 'custom',
+          is_personal: false,
+          splits: [
+            { user_id: 'a', amount_paise: 8000 },
+            { user_id: 'b', amount_paise: 2000 },
+          ],
+        },
+        {
+          // Involves departed member 'former': frozen (a +3000, former -3000)
+          amount_paise: 6000,
+          payment_source: 'member',
+          paid_by: 'a',
+          kitty_holder_id: null,
+          deleted_at: null,
+          split_mode: 'equal',
+          is_personal: false,
+          splits: [
+            { user_id: 'a', amount_paise: 3000 },
+            { user_id: 'former', amount_paise: 3000 },
+          ],
+        },
+      ],
+      kittyContributions: [],
+      settlements: [
+        // Confirmed settlement kept (b paid a 1000)
+        { from_user_id: 'b', to_user_id: 'a', amount_paise: 1000, status: 'confirmed' },
+      ],
+    });
+
+    assert.equal(preview.recomputedCount, 1);
+    assert.equal(preview.skippedPersonalCount, 1);
+    assert.equal(preview.skippedCustomCount, 1);
+    assert.equal(preview.skippedDepartedCount, 1);
+    assert.equal(preview.confirmedSettlementCount, 1);
+    // Former member balance stayed -3000 (frozen!)
+    assert.equal(preview.afterBalances.former, -3000);
+    // a: +5000 (recomputed) + 2000 (custom) + 3000 (frozen) - 1000 (confirmed) = +9000
+    assert.equal(preview.afterBalances.a, 9000);
+    // b: -5000 (recomputed) - 2000 (custom) + 1000 (confirmed) = -6000
+    assert.equal(preview.afterBalances.b, -6000);
+  });
+});

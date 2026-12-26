@@ -165,6 +165,7 @@ export default function TripDetailScreen() {
       ) : trip && activeTab === 'expenses' ? (
         <ExpensesTab
           tripId={trip.id}
+          tripSplitStyle={trip.split_style ?? 'per_expense'}
           userId={userId}
           members={members}
           isOffline={network.isOffline}

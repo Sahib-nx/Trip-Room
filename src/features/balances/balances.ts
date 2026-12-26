@@ -1,4 +1,4 @@
-import { formatPaise, type SplitEntry } from '../expenses/money';
+import { computeEqualSplits, formatPaise, type SplitEntry } from '../expenses/money';
 
 export interface BalanceExpenseInput {
   amount_paise: number;
@@ -6,6 +6,8 @@ export interface BalanceExpenseInput {
   paid_by: string | null;
   kitty_holder_id: string | null;
   deleted_at: string | null;
+  split_mode?: 'equal' | 'custom';
+  is_personal?: boolean;
   splits: readonly SplitEntry[];
 }
 
@@ -303,4 +305,207 @@ export function buildTripSummaryText(input: TripSummaryTextInput): string {
   lines.push('');
   lines.push('Shared via Trip Room');
   return lines.join('\n');
+}
+
+export interface MemberFinanceBreakdown {
+  userId: string;
+  paidPaise: number;
+  sharePaise: number;
+  netBalancePaise: number;
+}
+
+export interface BalancesSummaryBreakdown {
+  tripTotalPaise: number;
+  sharedTotalPaise: number;
+  personalTotalPaise: number;
+  memberCount: number;
+  equalSharePerMemberPaise: number;
+  memberRows: MemberFinanceBreakdown[];
+}
+
+/**
+ * Computes transparent per-member totals for the top of the Balances tab:
+ * total spent, total shared, personal total, share per person, and each member's
+ * paid amount, share, and net balance.
+ */
+export function computeBalancesBreakdown(input: {
+  memberIds: readonly string[];
+  expenses: readonly BalanceExpenseInput[];
+  kittyContributions: readonly BalanceKittyInput[];
+  settlements: readonly BalanceSettlementInput[];
+  balancesByUserId: Record<string, number>;
+  currentUserId: string | null;
+}): BalancesSummaryBreakdown {
+  const paidMap = new Map<string, number>();
+  const shareMap = new Map<string, number>();
+  const allIds = new Set<string>(input.memberIds);
+
+  for (const id of Object.keys(input.balancesByUserId)) {
+    allIds.add(id);
+  }
+
+  let tripTotalPaise = 0;
+  let sharedTotalPaise = 0;
+  let personalTotalPaise = 0;
+
+  for (const e of input.expenses) {
+    if (e.deleted_at !== null) continue;
+    tripTotalPaise += e.amount_paise;
+    if (e.is_personal) {
+      personalTotalPaise += e.amount_paise;
+    } else {
+      sharedTotalPaise += e.amount_paise;
+    }
+
+    const payerId = e.payment_source === 'member' ? e.paid_by : e.kitty_holder_id;
+    if (payerId) {
+      paidMap.set(payerId, (paidMap.get(payerId) ?? 0) + e.amount_paise);
+      allIds.add(payerId);
+    }
+
+    for (const sp of e.splits) {
+      shareMap.set(sp.user_id, (shareMap.get(sp.user_id) ?? 0) + sp.amount_paise);
+      allIds.add(sp.user_id);
+    }
+  }
+
+  const memberCount = input.memberIds.length;
+  const equalSharePerMemberPaise =
+    memberCount > 0 ? Math.floor(sharedTotalPaise / memberCount) : 0;
+
+  const memberRows: MemberFinanceBreakdown[] = [...allIds]
+    .map((userId) => ({
+      userId,
+      paidPaise: paidMap.get(userId) ?? 0,
+      sharePaise: shareMap.get(userId) ?? 0,
+      netBalancePaise: input.balancesByUserId[userId] ?? 0,
+    }))
+    .sort((a, b) => {
+      if (input.currentUserId) {
+        if (a.userId === input.currentUserId && b.userId !== input.currentUserId) return -1;
+        if (b.userId === input.currentUserId && a.userId !== input.currentUserId) return 1;
+      }
+      if (b.netBalancePaise !== a.netBalancePaise) return b.netBalancePaise - a.netBalancePaise;
+      return compareIds(a.userId, b.userId);
+    });
+
+  return {
+    tripTotalPaise,
+    sharedTotalPaise,
+    personalTotalPaise,
+    memberCount,
+    equalSharePerMemberPaise,
+    memberRows,
+  };
+}
+
+export interface SplitStylePreviewResult {
+  beforeBalances: Record<string, number>;
+  afterBalances: Record<string, number>;
+  beforeTransfers: SuggestedTransfer[];
+  afterTransfers: SuggestedTransfer[];
+  recomputedCount: number;
+  skippedCustomCount: number;
+  skippedPersonalCount: number;
+  skippedDepartedCount: number;
+  confirmedSettlementCount: number;
+}
+
+/**
+ * Mirrors the server's `set_trip_split_style` + `recompute_trip_equal_splits` logic
+ * so the admin confirmation modal previews exact before/after balances and transfers.
+ */
+export function previewSplitStyleChange(input: {
+  targetStyle: 'equal_all' | 'per_expense';
+  memberIds: readonly string[];
+  expenses: readonly BalanceExpenseInput[];
+  kittyContributions: readonly BalanceKittyInput[];
+  settlements: readonly BalanceSettlementInput[];
+}): SplitStylePreviewResult {
+  const activeSet = new Set(input.memberIds);
+  const confirmedSettlementCount = input.settlements.filter(
+    (s) => s.status === 'confirmed'
+  ).length;
+
+  const beforeBalances = computeNetBalances({
+    memberIds: input.memberIds,
+    expenses: input.expenses,
+    kittyContributions: input.kittyContributions,
+    settlements: input.settlements,
+  });
+
+  if (input.targetStyle === 'per_expense') {
+    const beforeTransfers = simplifyBalances(beforeBalances);
+    return {
+      beforeBalances,
+      afterBalances: beforeBalances,
+      beforeTransfers,
+      afterTransfers: beforeTransfers,
+      recomputedCount: 0,
+      skippedCustomCount: 0,
+      skippedPersonalCount: 0,
+      skippedDepartedCount: 0,
+      confirmedSettlementCount,
+    };
+  }
+
+  let recomputedCount = 0;
+  let skippedCustomCount = 0;
+  let skippedPersonalCount = 0;
+  let skippedDepartedCount = 0;
+
+  const nextExpenses: BalanceExpenseInput[] = input.expenses.map((e) => {
+    if (e.deleted_at !== null) return e;
+    if (e.is_personal) {
+      skippedPersonalCount += 1;
+      return e;
+    }
+    if (e.split_mode === 'custom') {
+      skippedCustomCount += 1;
+      return e;
+    }
+    const hasDeparted =
+      (e.paid_by !== null && !activeSet.has(e.paid_by)) ||
+      (e.kitty_holder_id !== null && !activeSet.has(e.kitty_holder_id)) ||
+      e.splits.some((sp) => !activeSet.has(sp.user_id));
+
+    if (hasDeparted) {
+      skippedDepartedCount += 1;
+      return e;
+    }
+
+    const oldSorted = [...e.splits]
+      .sort((a, b) => compareIds(a.user_id, b.user_id))
+      .map((s) => `${s.user_id}:${s.amount_paise}`)
+      .join('|');
+    const newSplits = computeEqualSplits(e.amount_paise, input.memberIds);
+    const newSorted = newSplits.map((s) => `${s.user_id}:${s.amount_paise}`).join('|');
+
+    if (oldSorted !== newSorted) {
+      recomputedCount += 1;
+    }
+    return {
+      ...e,
+      splits: newSplits,
+    };
+  });
+
+  const afterBalances = computeNetBalances({
+    memberIds: input.memberIds,
+    expenses: nextExpenses,
+    kittyContributions: input.kittyContributions,
+    settlements: input.settlements,
+  });
+
+  return {
+    beforeBalances,
+    afterBalances,
+    beforeTransfers: simplifyBalances(beforeBalances),
+    afterTransfers: simplifyBalances(afterBalances),
+    recomputedCount,
+    skippedCustomCount,
+    skippedPersonalCount,
+    skippedDepartedCount,
+    confirmedSettlementCount,
+  };
 }

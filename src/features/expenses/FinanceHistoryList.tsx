@@ -45,7 +45,18 @@ function describeSnapshot(
       .filter(Boolean)
       .join(', ');
 
-    return `${title} · ${amount} · Paid by ${payer} · ${date} · ${mode}${splitSummary ? ` (${splitSummary})` : ''}`;
+    const personalTag = obj.is_personal === true ? ' · Personal (not split)' : '';
+    const autoReasonRaw = typeof obj.auto_reason === 'string' ? obj.auto_reason : '';
+    const autoTag =
+      autoReasonRaw === 'member_joined'
+        ? ' · Auto-updated: member joined'
+        : autoReasonRaw === 'split_style_changed_to_equal_all'
+          ? ' · Auto-updated: switched to Split total equally'
+          : autoReasonRaw
+            ? ` · Auto-updated (${autoReasonRaw})`
+            : '';
+
+    return `${title} · ${amount} · Paid by ${payer} · ${date} · ${mode}${personalTag}${autoTag}${splitSummary ? ` (${splitSummary})` : ''}`;
   }
 
   if (entityType === 'settlement') {

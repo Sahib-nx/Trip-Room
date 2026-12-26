@@ -11,7 +11,7 @@ import type { TripMemberView } from '@/features/trips/tripsApi';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
-import type { KittyContributionRow } from '@/types/database';
+import type { KittyContributionRow, TripSplitStyle } from '@/types/database';
 import {
   expenseQueryKeys,
   restoreExpense,
@@ -24,6 +24,7 @@ import { useTripExpenses, useTripKittyContributions } from './useExpenses';
 
 export interface ExpensesTabProps {
   tripId: string;
+  tripSplitStyle: TripSplitStyle;
   userId: string | null;
   members: TripMemberView[];
   isOffline: boolean;
@@ -54,6 +55,7 @@ const FILTERS: readonly { value: FilterKey; label: string }[] = [
 
 export function ExpensesTab({
   tripId,
+  tripSplitStyle,
   userId,
   members,
   isOffline,
@@ -223,7 +225,7 @@ export function ExpensesTab({
                 {formatPaise(exp.amount_paise)}
               </Text>
               <Text variant="mono" className="text-muted-foreground">
-                {exp.split_mode.toUpperCase()}
+                {exp.is_personal ? 'PERSONAL' : exp.split_mode.toUpperCase()}
               </Text>
             </View>
           </View>
@@ -456,6 +458,7 @@ export function ExpensesTab({
           key="new-expense"
           visible
           tripId={tripId}
+          tripSplitStyle={tripSplitStyle}
           userId={userId}
           members={members}
           holderRemainingPaise={summary.holderRemainingPaise}
@@ -475,6 +478,7 @@ export function ExpensesTab({
           key={editingExpense.id}
           visible
           tripId={tripId}
+          tripSplitStyle={tripSplitStyle}
           userId={userId}
           members={members}
           holderRemainingPaise={summary.holderRemainingPaise}
