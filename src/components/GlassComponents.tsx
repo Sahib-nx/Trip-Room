@@ -1,5 +1,5 @@
-import React, { createContext, memo, useContext } from 'react';
-import { BlurView } from 'expo-blur';
+import React, { createContext, memo, useContext, type ComponentRef, type RefObject } from 'react';
+import { BlurTargetView, BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
 import {
@@ -70,14 +70,24 @@ const AlpineBackdropLayer = memo(function AlpineBackdropLayer() {
 export interface AlpineBackgroundProps extends ViewProps {
   children: React.ReactNode;
   className?: string;
+  /** Optional ref for `<BlurTargetView>` wrapping ONLY the background layer (Android blur). */
+  blurTargetRef?: RefObject<ComponentRef<typeof View> | null>;
 }
 
 /**
  * Root screen wrapper:
  * - Light mode: crisp Trail off-white (`#F7F5F0`), zero overhead.
- * - Dark mode: softened photorealistic night alpine wallpaper + emerald aurora glow.
+ * - Dark mode: sharp night alpine wallpaper + emerald aurora glow.
+ *   When `blurTargetRef` is supplied, ONLY the background is wrapped in `BlurTargetView`;
+ *   all children (cards, headers, tabs) stay outside it.
  */
-export function AlpineBackground({ children, className, style, ...props }: AlpineBackgroundProps) {
+export function AlpineBackground({
+  children,
+  className,
+  style,
+  blurTargetRef,
+  ...props
+}: AlpineBackgroundProps) {
   const { isDark, colors } = useAppTheme();
 
   return (
@@ -86,7 +96,21 @@ export function AlpineBackground({ children, className, style, ...props }: Alpin
       className={cn('flex-1', className)}
       {...props}
     >
-      {isDark ? <AlpineBackdropLayer /> : null}
+      {isDark ? (
+        blurTargetRef ? (
+          <BlurTargetView
+            ref={blurTargetRef}
+            pointerEvents="none"
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            style={StyleSheet.absoluteFill}
+          >
+            <AlpineBackdropLayer />
+          </BlurTargetView>
+        ) : (
+          <AlpineBackdropLayer />
+        )
+      ) : null}
       {children}
     </View>
   );
@@ -104,7 +128,7 @@ export type GlassCardVariant = 'default' | 'emerald' | 'aurora';
  * (e.g. `Button variant="outline"` inside a `<Card>`) automatically downgrade to
  * a lightweight frosted fill instead of nesting a second `BlurView`.
  */
-const InsideGlassContext = createContext(false);
+export const InsideGlassContext = createContext(false);
 
 export const GlassBlurFill = memo(function GlassBlurFill({
   variant = 'default',

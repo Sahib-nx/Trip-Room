@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,6 +40,7 @@ export default function TripDetailScreen() {
   const network = useNetworkStatus();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
 
   const [activeTab, setActiveTab] = useState<TripTab>('checklist');
   const [addSheetOpen, setAddSheetOpen] = useState(false);
@@ -95,7 +96,7 @@ export default function TripDetailScreen() {
   }
 
   return (
-    <AlpineBackground>
+    <AlpineBackground blurTargetRef={blurTargetRef}>
     <SafeAreaView
       style={{ flex: 1, backgroundColor: 'transparent' }}
       edges={['top', 'left', 'right']}
@@ -347,6 +348,7 @@ export default function TripDetailScreen() {
           members={members}
           isAdmin={isAdmin}
           isOffline={network.isOffline}
+          blurTarget={blurTargetRef}
         />
       ) : (
         <ScrollView

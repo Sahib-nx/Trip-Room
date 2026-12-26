@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -10,15 +10,17 @@ import {
   ScrollView,
   Share,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArrowRightIcon, ChevronRightIcon } from '@/components/AlpineIcons';
-import { innerGlassStyle } from '@/components/GlassComponents';
+import { GlassCard } from '@/components/GlassCard';
+import { innerGlassStyle, InsideGlassContext } from '@/components/GlassComponents';
 import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { expenseQueryKeys, generateClientRequestId } from '@/features/expenses/expensesApi';
@@ -85,6 +87,8 @@ export interface BalancesTabProps {
   members: TripMemberView[];
   isAdmin: boolean;
   isOffline: boolean;
+  /** Ref of the `<BlurTargetView>` wrapping the screen background (Android). */
+  blurTarget?: RefObject<ComponentRef<typeof View> | null>;
 }
 
 type PaymentSheetTarget =
@@ -101,8 +105,41 @@ const STATUS_BADGE_MAP: Record<
   cancelled: { label: 'CANCELLED', bg: 'bg-secondary', fg: 'text-secondary-foreground' },
 };
 
-export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: BalancesTabProps) {
+export function BalancesTab({
+  trip,
+  userId,
+  members,
+  isAdmin,
+  isOffline,
+  blurTarget,
+}: BalancesTabProps) {
   const { colors, isDark } = useAppTheme();
+
+  function renderBalanceCard({
+    children,
+    className,
+    style,
+  }: {
+    children: ReactNode;
+    className?: string;
+    style?: ViewStyle;
+  }) {
+    if (!isDark) {
+      return (
+        <View
+          className={cn('rounded-xl border border-border bg-card p-4', className)}
+          style={style}
+        >
+          {children}
+        </View>
+      );
+    }
+    return (
+      <GlassCard blurTarget={blurTarget} style={style}>
+        <InsideGlassContext.Provider value={true}>{children}</InsideGlassContext.Provider>
+      </GlassCard>
+    );
+  }
   const queryClient = useQueryClient();
   const { entries: queueEntries, idMap, getTripCounts } = useOfflineQueue();
 
@@ -611,32 +648,38 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
         ) : null}
 
         {pendingPartPayments.items.map((item) => (
-          <Card key={item.id} className="border-owed">
-            <CardContent className="gap-2.5">
-              <Text variant="label" className="text-owed">
-                Cash payment not saved yet
-              </Text>
-              <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
-                Expense &ldquo;{item.expenseTitle}&rdquo; is already saved. Retry to record {formatPaise(item.amountPaise)} received from {item.fromUserName} without creating the expense again.
-              </Text>
-              <View className="flex-row flex-wrap gap-2">
-                <Button
-                  label="Retry payment"
-                  variant="owed"
-                  loading={retryingPartId === item.id}
-                  disabled={Boolean(retryingPartId) || isOffline}
-                  onPress={() => void handleRetryPartPayment(item)}
-                  className="flex-1"
-                />
-                <Button
-                  label="Dismiss"
-                  variant="outline"
-                  disabled={Boolean(retryingPartId)}
-                  onPress={() => void pendingPartPayments.remove(item.id)}
-                />
-              </View>
-            </CardContent>
-          </Card>
+          <View key={item.id}>
+            {renderBalanceCard({
+              className: 'border-owed',
+              style: isDark ? { borderColor: colors.owed } : undefined,
+              children: (
+                <CardContent className="gap-2.5">
+                  <Text variant="label" className="text-owed">
+                    Cash payment not saved yet
+                  </Text>
+                  <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                    Expense &ldquo;{item.expenseTitle}&rdquo; is already saved. Retry to record {formatPaise(item.amountPaise)} received from {item.fromUserName} without creating the expense again.
+                  </Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    <Button
+                      label="Retry payment"
+                      variant="owed"
+                      loading={retryingPartId === item.id}
+                      disabled={Boolean(retryingPartId) || isOffline}
+                      onPress={() => void handleRetryPartPayment(item)}
+                      className="flex-1"
+                    />
+                    <Button
+                      label="Dismiss"
+                      variant="outline"
+                      disabled={Boolean(retryingPartId)}
+                      onPress={() => void pendingPartPayments.remove(item.id)}
+                    />
+                  </View>
+                </CardContent>
+              ),
+            })}
+          </View>
         ))}
 
         {hasLoadError ? (
@@ -658,28 +701,32 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
 
         {/* 1. Top: my own action in large text (words + colour, wraps cleanly, no truncation) */}
         {isLoadingInitial ? (
-          <Card>
-            <CardContent className="gap-3 py-2">
-              <View className="h-6 w-48 rounded bg-muted" />
-              <View className="h-9 w-36 rounded bg-muted" />
-            </CardContent>
-          </Card>
+          renderBalanceCard({
+            children: (
+              <CardContent className="gap-3 py-2">
+                <View className="h-6 w-48 rounded bg-muted" />
+                <View className="h-9 w-36 rounded bg-muted" />
+              </CardContent>
+            ),
+          })
         ) : myTransfers.length === 0 ? (
-          <Card>
-            <CardHeader>
-              <Text variant="title" className="text-foreground">
-                You have nothing to pay or receive
-              </Text>
-              <Text variant="muted">
-                Your balance is ₹0.00.
-                {pendingSettlements.some(
-                  (s) => s.from_user_id === userId || s.to_user_id === userId
-                )
-                  ? ' You still have a pending payment awaiting confirmation below.'
-                  : ''}
-              </Text>
-            </CardHeader>
-          </Card>
+          renderBalanceCard({
+            children: (
+              <CardHeader className="mb-0">
+                <Text variant="title" className="text-foreground">
+                  You have nothing to pay or receive
+                </Text>
+                <Text variant="muted">
+                  Your balance is ₹0.00.
+                  {pendingSettlements.some(
+                    (s) => s.from_user_id === userId || s.to_user_id === userId
+                  )
+                    ? ' You still have a pending payment awaiting confirmation below.'
+                    : ''}
+                </Text>
+              </CardHeader>
+            ),
+          })
         ) : (
           <View className="gap-3">
             {myTransfers.map((transfer) => {
@@ -695,126 +742,127 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                 : `${otherName} pays you ${formatPaise(transfer.amountPaise)}`;
 
               return (
-                <Card
-                  key={`${transfer.fromUserId}->${transfer.toUserId}`}
-                  variant={iPay ? 'default' : 'emerald'}
-                  className={iPay ? 'border-owed' : undefined}
-                >
-                  <CardContent className="gap-3">
-                    <View className={cn('gap-1', !iPay && isDark && 'items-center')}>
-                      <Text
-                        style={{
-                          fontSize: 20,
-                          lineHeight: 26,
-                          fontVariant: ['tabular-nums'],
-                        }}
-                        className={cn(
-                          'font-bold',
-                          !iPay && isDark && 'text-center',
-                          iPay ? 'text-owed' : 'text-primary'
-                        )}
-                      >
-                        {actionHeadline}
-                      </Text>
-                      {transfer.pendingAmountPaise > 0 ? (
-                        <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
-                          {fullyCoveredByPending
-                            ? `${formatPaise(transfer.pendingAmountPaise)} pending confirmation`
-                            : `${formatPaise(transfer.pendingAmountPaise)} pending · ${formatPaise(transfer.remainingToPayPaise)} left to pay`}
-                        </Text>
-                      ) : null}
-                    </View>
-
-                    {iPay ? (
-                      <View className="gap-2.5 border-t border-border pt-3">
-                        {receiverUpi ? (
-                          <View className="gap-1.5">
-                            <Text variant="muted">UPI ID for {otherName}</Text>
-                            <View className="flex-row flex-wrap items-center justify-between gap-2">
-                              <Text variant="label" selectable className="flex-shrink">
-                                {receiverUpi}
-                              </Text>
-                              <Button
-                                label={copied ? 'Copied' : 'Copy UPI ID'}
-                                variant="outline"
-                                accessibilityLabel={
-                                  copied
-                                    ? `Copied ${otherName}'s UPI ID`
-                                    : `Copy ${otherName}'s UPI ID`
-                                }
-                                onPress={() => void handleCopyUpi(transfer.toUserId, receiverUpi)}
-                              />
-                            </View>
-                            <Text variant="muted">
-                              Pay in your own UPI app, then come back and tap I&apos;ve paid. Copying never marks a payment as paid.
-                            </Text>
-                          </View>
-                        ) : (
-                          <Text variant="muted">
-                            {otherName} has not added a UPI ID yet. Ask them for their UPI ID or pay cash, then tap I&apos;ve paid.
-                          </Text>
-                        )}
-
-                        {fullyCoveredByPending ? (
-                          <View className="rounded-lg bg-secondary px-3 py-2">
-                            <Text variant="label" className="text-secondary-foreground">
-                              Payment sent — awaiting confirmation
-                            </Text>
-                          </View>
-                        ) : (
-                          <Button
-                            label={
-                              transfer.pendingAmountPaise > 0
-                                ? `I've paid ${formatPaise(transfer.remainingToPayPaise)}`
-                                : "I've paid"
-                            }
-                            variant="owed"
-                            size="lg"
-                            disabled={isOffline}
-                            onPress={() => setPaymentSheet({ mode: 'pay', transfer })}
-                          />
-                        )}
-                      </View>
-                    ) : !fullyCoveredByPending ? (
-                      <View
-                        className={cn(
-                          'border-t pt-3',
-                          isDark ? 'items-center border-white/15' : 'border-border'
-                        )}
-                      >
-                        {isDark ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Mark cash received"
-                            disabled={isOffline}
-                            onPress={() => setPaymentSheet({ mode: 'receive_cash', transfer })}
-                            android_ripple={
-                              Platform.OS === 'android' ? { color: colors.secondary } : undefined
-                            }
-                            style={({ pressed }) => [
-                              innerGlassStyle,
-                              isOffline && { opacity: 0.55 },
-                              pressed && !isOffline && { opacity: 0.85 },
-                            ]}
-                            className="min-h-12 flex-row items-center gap-2 rounded-full px-5 py-2.5"
+                <View key={`${transfer.fromUserId}->${transfer.toUserId}`}>
+                  {renderBalanceCard({
+                    className: iPay ? 'border-owed' : 'border-primary',
+                    children: (
+                      <CardContent className="gap-3">
+                        <View className={cn('gap-1', !iPay && isDark && 'items-center')}>
+                          <Text
+                            style={{
+                              fontSize: 20,
+                              lineHeight: 26,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                            className={cn(
+                              'font-bold',
+                              !iPay && isDark && 'text-center',
+                              iPay ? 'text-owed' : 'text-primary'
+                            )}
                           >
-                            <Text variant="label" className="text-foreground">
-                              Mark cash received
+                            {actionHeadline}
+                          </Text>
+                          {transfer.pendingAmountPaise > 0 ? (
+                            <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                              {fullyCoveredByPending
+                                ? `${formatPaise(transfer.pendingAmountPaise)} pending confirmation`
+                                : `${formatPaise(transfer.pendingAmountPaise)} pending · ${formatPaise(transfer.remainingToPayPaise)} left to pay`}
                             </Text>
-                            <ArrowRightIcon size={16} color={colors.foreground} />
-                          </Pressable>
-                        ) : (
-                          <Button
-                            label="Mark cash received"
-                            variant="outline"
-                            disabled={isOffline}
-                            onPress={() => setPaymentSheet({ mode: 'receive_cash', transfer })}
-                          />
-                        )}
-                      </View>
-                    ) : null}
-                  </CardContent>
-                </Card>
+                          ) : null}
+                        </View>
+
+                        {iPay ? (
+                          <View className="gap-2.5 border-t border-border pt-3">
+                            {receiverUpi ? (
+                              <View className="gap-1.5">
+                                <Text variant="muted">UPI ID for {otherName}</Text>
+                                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                                  <Text variant="label" selectable className="flex-shrink">
+                                    {receiverUpi}
+                                  </Text>
+                                  <Button
+                                    label={copied ? 'Copied' : 'Copy UPI ID'}
+                                    variant="outline"
+                                    accessibilityLabel={
+                                      copied
+                                        ? `Copied ${otherName}'s UPI ID`
+                                        : `Copy ${otherName}'s UPI ID`
+                                    }
+                                    onPress={() => void handleCopyUpi(transfer.toUserId, receiverUpi)}
+                                  />
+                                </View>
+                                <Text variant="muted">
+                                  Pay in your own UPI app, then come back and tap I&apos;ve paid. Copying never marks a payment as paid.
+                                </Text>
+                              </View>
+                            ) : (
+                              <Text variant="muted">
+                                {otherName} has not added a UPI ID yet. Ask them for their UPI ID or pay cash, then tap I&apos;ve paid.
+                              </Text>
+                            )}
+
+                            {fullyCoveredByPending ? (
+                              <View className="rounded-lg bg-secondary px-3 py-2">
+                                <Text variant="label" className="text-secondary-foreground">
+                                  Payment sent — awaiting confirmation
+                                </Text>
+                              </View>
+                            ) : (
+                              <Button
+                                label={
+                                  transfer.pendingAmountPaise > 0
+                                    ? `I've paid ${formatPaise(transfer.remainingToPayPaise)}`
+                                    : "I've paid"
+                                }
+                                variant="owed"
+                                size="lg"
+                                disabled={isOffline}
+                                onPress={() => setPaymentSheet({ mode: 'pay', transfer })}
+                              />
+                            )}
+                          </View>
+                        ) : !fullyCoveredByPending ? (
+                          <View
+                            className={cn(
+                              'border-t pt-3',
+                              isDark ? 'items-center border-white/15' : 'border-border'
+                            )}
+                          >
+                            {isDark ? (
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Mark cash received"
+                                disabled={isOffline}
+                                onPress={() => setPaymentSheet({ mode: 'receive_cash', transfer })}
+                                android_ripple={
+                                  Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                                }
+                                style={({ pressed }) => [
+                                  innerGlassStyle,
+                                  isOffline && { opacity: 0.55 },
+                                  pressed && !isOffline && { opacity: 0.85 },
+                                ]}
+                                className="min-h-12 flex-row items-center gap-2 rounded-full px-5 py-2.5"
+                              >
+                                <Text variant="label" className="text-foreground">
+                                  Mark cash received
+                                </Text>
+                                <ArrowRightIcon size={16} color={colors.foreground} />
+                              </Pressable>
+                            ) : (
+                              <Button
+                                label="Mark cash received"
+                                variant="outline"
+                                disabled={isOffline}
+                                onPress={() => setPaymentSheet({ mode: 'receive_cash', transfer })}
+                              />
+                            )}
+                          </View>
+                        ) : null}
+                      </CardContent>
+                    ),
+                  })}
+                </View>
               );
             })}
           </View>
@@ -831,64 +879,69 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
               const iAmPayer = Boolean(userId) && st.from_user_id === userId;
               const isBusy = busySettlementId === st.id;
               return (
-                <Card key={st.id} className="border-owed">
-                  <CardContent className="gap-3">
-                    <View className="gap-1.5">
-                      <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                        <Text variant="heading" className="flex-shrink">
-                          {getDisplayName(st.from_user_id)} paid {getDisplayName(st.to_user_id)}
-                        </Text>
-                        <Text
-                          variant="heading"
-                          style={{ fontVariant: ['tabular-nums'] }}
-                          className="text-owed"
-                        >
-                          {formatPaise(st.amount_paise)}
-                        </Text>
-                      </View>
-                      <View className="self-start rounded-md bg-owed px-2 py-0.5">
-                        <Text variant="mono" className="text-owed-foreground">
-                          PENDING
-                        </Text>
-                      </View>
-                      <Text variant="muted">
-                        {iAmReceiver
-                          ? 'Confirm only after you actually receive this money.'
-                          : iAmPayer
-                            ? `Waiting for ${getDisplayName(st.to_user_id)} to confirm.`
-                            : 'Waiting for receiver confirmation.'}
-                      </Text>
-                      {st.note ? <Text variant="muted">Note: {st.note}</Text> : null}
-                    </View>
+                <View key={st.id}>
+                  {renderBalanceCard({
+                    className: 'border-owed',
+                    children: (
+                      <CardContent className="gap-3">
+                        <View className="gap-1.5">
+                          <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                            <Text variant="heading" className="flex-shrink">
+                              {getDisplayName(st.from_user_id)} paid {getDisplayName(st.to_user_id)}
+                            </Text>
+                            <Text
+                              variant="heading"
+                              style={{ fontVariant: ['tabular-nums'] }}
+                              className="text-owed"
+                            >
+                              {formatPaise(st.amount_paise)}
+                            </Text>
+                          </View>
+                          <View className="self-start rounded-md bg-owed px-2 py-0.5">
+                            <Text variant="mono" className="text-owed-foreground">
+                              PENDING
+                            </Text>
+                          </View>
+                          <Text variant="muted">
+                            {iAmReceiver
+                              ? 'Confirm only after you actually receive this money.'
+                              : iAmPayer
+                                ? `Waiting for ${getDisplayName(st.to_user_id)} to confirm.`
+                                : 'Waiting for receiver confirmation.'}
+                          </Text>
+                          {st.note ? <Text variant="muted">Note: {st.note}</Text> : null}
+                        </View>
 
-                    {iAmReceiver ? (
-                      <View className="flex-row flex-wrap gap-2">
-                        <Button
-                          label="Confirm received"
-                          loading={isBusy}
-                          disabled={Boolean(busySettlementId) || isOffline}
-                          onPress={() => void handleRespond(st, true)}
-                          className="flex-1"
-                        />
-                        <Button
-                          label="Not received"
-                          variant="destructive"
-                          disabled={Boolean(busySettlementId) || isOffline}
-                          onPress={() => void handleRespond(st, false)}
-                          className="flex-1"
-                        />
-                      </View>
-                    ) : iAmPayer ? (
-                      <Button
-                        label="Cancel pending payment"
-                        variant="outline"
-                        loading={isBusy}
-                        disabled={Boolean(busySettlementId) || isOffline}
-                        onPress={() => setConfirmCancelTarget(st)}
-                      />
-                    ) : null}
-                  </CardContent>
-                </Card>
+                        {iAmReceiver ? (
+                          <View className="flex-row flex-wrap gap-2">
+                            <Button
+                              label="Confirm received"
+                              loading={isBusy}
+                              disabled={Boolean(busySettlementId) || isOffline}
+                              onPress={() => void handleRespond(st, true)}
+                              className="flex-1"
+                            />
+                            <Button
+                              label="Not received"
+                              variant="destructive"
+                              disabled={Boolean(busySettlementId) || isOffline}
+                              onPress={() => void handleRespond(st, false)}
+                              className="flex-1"
+                            />
+                          </View>
+                        ) : iAmPayer ? (
+                          <Button
+                            label="Cancel pending payment"
+                            variant="outline"
+                            loading={isBusy}
+                            disabled={Boolean(busySettlementId) || isOffline}
+                            onPress={() => setConfirmCancelTarget(st)}
+                          />
+                        ) : null}
+                      </CardContent>
+                    ),
+                  })}
+                </View>
               );
             })}
           </View>
@@ -900,8 +953,10 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             <Text variant="label" className="text-muted-foreground">
               Other payments
             </Text>
-            <Card className="overflow-hidden p-0">
-              {otherTransfers.map((transfer, idx) => {
+            {renderBalanceCard({
+              className: 'overflow-hidden p-0',
+              style: isDark ? { padding: 0 } : undefined,
+              children: otherTransfers.map((transfer, idx) => {
                 const fromName = getPlainName(transfer.fromUserId);
                 const toName = getPlainName(transfer.toUserId);
                 return (
@@ -932,8 +987,8 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                     ) : null}
                   </View>
                 );
-              })}
-            </Card>
+              }),
+            })}
           </View>
         ) : null}
 
@@ -943,8 +998,10 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             <Text variant="label" className="text-muted-foreground">
               Members
             </Text>
-            <Card className="overflow-hidden p-0">
-              {breakdown.memberRows.map((row, idx) => {
+            {renderBalanceCard({
+              className: 'overflow-hidden p-0',
+              style: isDark ? { padding: 0 } : undefined,
+              children: breakdown.memberRows.map((row, idx) => {
                 const name = getDisplayName(row.userId);
                 const isExpanded = Boolean(expandedMemberIds[row.userId]);
                 const statusLabel =
@@ -1034,15 +1091,19 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                     ) : null}
                   </View>
                 );
-              })}
-            </Card>
+              }),
+            })}
           </View>
         ) : null}
 
         {/* 4. Collapsed "How is this calculated?" section with Total spent on its header */}
         {!isLoadingInitial ? (
-          <Card className="overflow-hidden p-0">
-            <Pressable
+          renderBalanceCard({
+            className: 'overflow-hidden p-0',
+            style: isDark ? { padding: 0 } : undefined,
+            children: (
+              <>
+                <Pressable
               accessibilityRole="button"
               accessibilityLabel={`How is this calculated? Total spent ${formatPaise(breakdown.tripTotalPaise)}`}
               accessibilityState={{ expanded: calcExpanded }}
@@ -1123,7 +1184,9 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                 ) : null}
               </View>
             ) : null}
-          </Card>
+              </>
+            ),
+          })
         ) : null}
 
         {/* Redesigned AI trip summary card */}
@@ -1135,6 +1198,7 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             isOffline={isOffline}
             errorMessage={aiError}
             onSummarize={() => void handleSummarizeWithAi()}
+            blurTarget={blurTarget}
           />
         ) : null}
 
@@ -1167,8 +1231,10 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             <Text variant="label" className="text-muted-foreground">
               Settlement history
             </Text>
-            <Card className="p-0 overflow-hidden">
-              {pastSettlements.map((st, idx) => {
+            {renderBalanceCard({
+              className: 'p-0 overflow-hidden',
+              style: isDark ? { padding: 0 } : undefined,
+              children: pastSettlements.map((st, idx) => {
                 const badge = STATUS_BADGE_MAP[st.status];
                 const canCancelRecordedCash =
                   st.status === 'confirmed' &&
@@ -1214,8 +1280,8 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                     ) : null}
                   </View>
                 );
-              })}
-            </Card>
+              }),
+            })}
           </View>
         ) : null}
       </ScrollView>

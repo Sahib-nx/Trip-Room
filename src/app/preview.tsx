@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { type ComponentRef, useRef, useState, useSyncExternalStore } from 'react';
 import { Image } from 'expo-image';
 import { Redirect } from 'expo-router';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -20,6 +20,7 @@ import {
   ShareIcon,
 } from '@/components/AlpineIcons';
 import { AppLogo } from '@/components/AppLogo';
+import { GlassCard as NewGlassCard } from '@/components/GlassCard';
 import {
   AlpineBackground,
   AuroraEmeraldPillFill,
@@ -123,13 +124,14 @@ export default function DevPreviewScreen() {
 function DevPreviewContent() {
   const { colors, isDark, preference, setPreference } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const [screen, setScreen] = useState<PreviewScreen>('trips');
+  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
+  const [screen, setScreen] = useState<PreviewScreen>('balances');
   const [expenseFilter, setExpenseFilter] = useState<'all' | 'paid_by_me' | 'from_kitty' | 'kitty'>('all');
   const [newTripType, setNewTripType] = useState<'trip' | 'trek' | 'camp'>('trip');
   const [showAi, setShowAi] = useState(false);
 
   return (
-    <AlpineBackground>
+    <AlpineBackground blurTargetRef={blurTargetRef}>
       <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }} edges={['top', 'left', 'right']}>
         {/* Fixed-height compact dev preview switcher bar (never expands on RN Web) */}
         <View
@@ -384,7 +386,7 @@ function DevPreviewContent() {
 
             {screen === 'balances' ? (
               <ScrollView className="flex-1 bg-transparent" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 112 }}>
-                <Card variant="emerald">
+                <NewGlassCard blurTarget={blurTargetRef}>
                   <CardContent className="gap-3">
                     <View className="items-center gap-1">
                       <Text
@@ -405,10 +407,10 @@ function DevPreviewContent() {
                       </View>
                     </View>
                   </CardContent>
-                </Card>
+                </NewGlassCard>
 
                 <Text variant="label" className="text-muted-foreground">Members</Text>
-                <Card className="overflow-hidden p-0">
+                <NewGlassCard blurTarget={blurTargetRef} style={{ padding: 0 }}>
                   {[
                     { name: 'You', status: 'Gets back ₹500.00', color: 'text-primary' },
                     { name: 'Dev Craft', status: 'Pays ₹500.00', color: 'text-owed' },
@@ -425,9 +427,9 @@ function DevPreviewContent() {
                       </View>
                     </View>
                   ))}
-                </Card>
+                </NewGlassCard>
 
-                <Card className="overflow-hidden p-0">
+                <NewGlassCard blurTarget={blurTargetRef} style={{ padding: 0 }}>
                   <View className="min-h-14 flex-row items-center justify-between gap-3 px-4 py-3.5">
                     <View className="min-w-0 flex-1 gap-0.5">
                       <Text variant="heading">How is this calculated?</Text>
@@ -438,7 +440,7 @@ function DevPreviewContent() {
                       <ChevronRightIcon size={14} color={colors.primary} />
                     </View>
                   </View>
-                </Card>
+                </NewGlassCard>
 
                 <AiSummaryCard
                   summary={showAi ? SAMPLE_SUMMARY : null}
@@ -447,6 +449,7 @@ function DevPreviewContent() {
                   isOffline={false}
                   errorMessage={null}
                   onSummarize={() => setShowAi((v) => !v)}
+                  blurTarget={blurTargetRef}
                 />
               </ScrollView>
             ) : null}
