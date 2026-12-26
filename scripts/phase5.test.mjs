@@ -171,6 +171,92 @@ describe('Phase 5 net balance calculation (integer paise)', () => {
     assert.equal(map.b, -3000);
     assert.equal(sumBalances(map), 0);
   });
+
+  it('Lidwas scenario: solo splits settle to 0, while shared splits yield other -> devcraft ₹1,350.00', () => {
+    // Matches actual saved rows in Lidwas (each expense had only its payer in expense_splits)
+    const soloMap = balances.computeNetBalances({
+      memberIds: ['devcraft', 'sahib_06'],
+      expenses: [
+        {
+          amount_paise: 300000,
+          payment_source: 'member',
+          paid_by: 'devcraft',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [{ user_id: 'devcraft', amount_paise: 300000 }],
+        },
+        {
+          amount_paise: 50000,
+          payment_source: 'member',
+          paid_by: 'sahib_06',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [{ user_id: 'sahib_06', amount_paise: 50000 }],
+        },
+        {
+          amount_paise: 20000,
+          payment_source: 'member',
+          paid_by: 'devcraft',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [{ user_id: 'devcraft', amount_paise: 20000 }],
+        },
+      ],
+      kittyContributions: [],
+      settlements: [],
+    });
+    assert.deepEqual(soloMap, { devcraft: 0, sahib_06: 0 });
+    assert.deepEqual(balances.simplifyBalances(soloMap), []);
+
+    // Same amounts (devcraft ₹3,200, sahib_06 ₹500) split equally between both members
+    const sharedMap = balances.computeNetBalances({
+      memberIds: ['devcraft', 'sahib_06'],
+      expenses: [
+        {
+          amount_paise: 300000,
+          payment_source: 'member',
+          paid_by: 'devcraft',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [
+            { user_id: 'devcraft', amount_paise: 150000 },
+            { user_id: 'sahib_06', amount_paise: 150000 },
+          ],
+        },
+        {
+          amount_paise: 50000,
+          payment_source: 'member',
+          paid_by: 'sahib_06',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [
+            { user_id: 'devcraft', amount_paise: 25000 },
+            { user_id: 'sahib_06', amount_paise: 25000 },
+          ],
+        },
+        {
+          amount_paise: 20000,
+          payment_source: 'member',
+          paid_by: 'devcraft',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [
+            { user_id: 'devcraft', amount_paise: 10000 },
+            { user_id: 'sahib_06', amount_paise: 10000 },
+          ],
+        },
+      ],
+      kittyContributions: [],
+      settlements: [],
+    });
+
+    assert.equal(sharedMap.devcraft, 135000);
+    assert.equal(sharedMap.sahib_06, -135000);
+    assert.equal(sumBalances(sharedMap), 0);
+    assert.deepEqual(balances.simplifyBalances(sharedMap), [
+      { fromUserId: 'sahib_06', toUserId: 'devcraft', amountPaise: 135000 },
+    ]);
+  });
 });
 
 describe('Phase 5 simplifyBalances & ordering', () => {

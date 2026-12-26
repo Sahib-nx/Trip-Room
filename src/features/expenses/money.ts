@@ -235,3 +235,61 @@ export function validateExpenseTitle(raw: string): string | null {
   if (value.length > 80) return 'Title must be 80 characters or fewer.';
   return null;
 }
+
+/**
+ * Returns default member IDs selected under "Split among" for a NEW expense.
+ * - Member-paid: only the person adding it (falls back to first member if userId is null).
+ * - Kitty-paid: all trip members, because kitty money is shared.
+ */
+export function getDefaultSplitMemberIds(input: {
+  paymentSource: 'member' | 'kitty';
+  adderUserId: string | null;
+  memberIds: readonly string[];
+}): string[] {
+  if (input.paymentSource === 'kitty') {
+    return [...input.memberIds];
+  }
+  if (input.adderUserId) {
+    return [input.adderUserId];
+  }
+  return input.memberIds.length > 0 ? [input.memberIds[0]] : [];
+}
+
+export interface SplitNoticeState {
+  soloKind: 'only_you' | 'only_other' | null;
+  soloMemberId: string | null;
+  differentPayer: boolean;
+  createsDebt: boolean;
+}
+
+/**
+ * Pure UI notice rules for "Split among" and payer mismatch warnings.
+ */
+export function getSplitNoticeState(input: {
+  selectedIds: readonly string[];
+  adderUserId: string | null;
+  paymentSource: 'member' | 'kitty';
+  paidBy: string | null;
+}): SplitNoticeState {
+  const isSolo = input.selectedIds.length === 1;
+  const soloMemberId = isSolo ? input.selectedIds[0] : null;
+  const soloKind: SplitNoticeState['soloKind'] = !isSolo
+    ? null
+    : input.adderUserId && soloMemberId === input.adderUserId
+      ? 'only_you'
+      : 'only_other';
+
+  const differentPayer =
+    input.paymentSource === 'member' &&
+    Boolean(input.paidBy && input.adderUserId && input.paidBy !== input.adderUserId);
+
+  const createsDebt =
+    differentPayer && input.selectedIds.some((id) => id !== input.paidBy);
+
+  return {
+    soloKind,
+    soloMemberId,
+    differentPayer,
+    createsDebt,
+  };
+}

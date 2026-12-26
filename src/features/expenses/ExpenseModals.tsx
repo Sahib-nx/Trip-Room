@@ -39,6 +39,8 @@ import { FinanceHistoryList } from './FinanceHistoryList';
 import {
   computeEqualSplits,
   formatPaise,
+  getDefaultSplitMemberIds,
+  getSplitNoticeState,
   paiseToInputString,
   parseRupeesToPaise,
   validateCustomSplits,
@@ -113,10 +115,17 @@ export function ExpenseFormModal({
   const [splitMode, setSplitMode] = useState<ExpenseSplitMode>(
     existingExpense?.split_mode ?? 'equal'
   );
+  const memberIds = useMemo(() => members.map((m) => m.user_id), [members]);
+  const splitTouchedRef = useRef(Boolean(existingExpense));
+
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     existingExpense
       ? existingExpense.splits.map((s) => s.user_id)
-      : members.map((m) => m.user_id)
+      : getDefaultSplitMemberIds({
+          paymentSource: 'member',
+          adderUserId: userId,
+          memberIds: members.map((m) => m.user_id),
+        })
   );
   const [customInputs, setCustomInputs] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
@@ -182,10 +191,35 @@ export function ExpenseFormModal({
     return current + oldSameHolder - parsedAmount;
   }, [paymentSource, kittyHolderId, parsedAmount, holderRemainingPaise, existingExpense]);
 
+  const splitNotice = useMemo(
+    () =>
+      getSplitNoticeState({
+        selectedIds,
+        adderUserId: userId,
+        paymentSource,
+        paidBy,
+      }),
+    [selectedIds, userId, paymentSource, paidBy]
+  );
+
   const memberName = (id: string) =>
     members.find((m) => m.user_id === id)?.display_name ?? 'Member';
 
+  function handlePaymentSourceChange(nextSource: ExpensePaymentSource) {
+    setPaymentSource(nextSource);
+    if (!existingExpense && !splitTouchedRef.current) {
+      setSelectedIds(
+        getDefaultSplitMemberIds({
+          paymentSource: nextSource,
+          adderUserId: userId,
+          memberIds,
+        })
+      );
+    }
+  }
+
   function toggleMember(id: string) {
+    splitTouchedRef.current = true;
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -201,6 +235,7 @@ export function ExpenseFormModal({
     setExpenseDate(latest.expense_date);
     setSplitMode(latest.split_mode);
     setSelectedIds(latest.splits.map((s) => s.user_id));
+    splitTouchedRef.current = true;
     const map: Record<string, string> = {};
     for (const s of latest.splits) {
       map[s.user_id] = paiseToInputString(s.amount_paise);
@@ -415,7 +450,7 @@ export function ExpenseFormModal({
                       key={opt.value}
                       accessibilityRole="radio"
                       accessibilityState={{ selected }}
-                      onPress={() => setPaymentSource(opt.value)}
+                      onPress={() => handlePaymentSourceChange(opt.value)}
                       className={cn(
                         'min-h-12 flex-1 items-center justify-center rounded-md px-2',
                         selected ? 'bg-primary' : 'bg-transparent'
@@ -460,6 +495,22 @@ export function ExpenseFormModal({
                     );
                   })}
                 </View>
+
+                {splitNotice.differentPayer && paidBy ? (
+                  <StatusBanner
+                    tone="owed"
+                    title={
+                      splitNotice.createsDebt
+                        ? 'This will create a debt'
+                        : 'Different payer selected'
+                    }
+                    message={
+                      splitNotice.createsDebt
+                        ? `You are adding an expense paid by ${memberName(paidBy)}. Other selected members will owe ${memberName(paidBy)}.`
+                        : `${memberName(paidBy)} is set as payer instead of you. Splitting with others (including you) will create a debt to ${memberName(paidBy)}.`
+                    }
+                  />
+                ) : null}
               </View>
             ) : (
               <View className="gap-2">
@@ -562,11 +613,23 @@ export function ExpenseFormModal({
                 })}
               </View>
 
+              {splitNotice.soloKind === 'only_you' ? (
+                <Text variant="muted" className="text-owed">
+                  Only you, not shared. Tap other members above to split.
+                </Text>
+              ) : splitNotice.soloKind === 'only_other' && splitNotice.soloMemberId ? (
+                <Text variant="muted" className="text-owed">
+                  Only {memberName(splitNotice.soloMemberId)}, not shared. Tap other members above to split.
+                </Text>
+              ) : null}
+
               {splitMode === 'equal' && equalSplits.length > 0 ? (
                 <View className="gap-1 rounded-lg bg-muted p-3">
-                  <Text variant="muted">
-                    Leftover paise are assigned +₹0.01 in fixed member order.
-                  </Text>
+                  {equalSplits.length > 1 ? (
+                    <Text variant="muted">
+                      Leftover paise are assigned +₹0.01 in fixed member order.
+                    </Text>
+                  ) : null}
                   {equalSplits.map((s) => (
                     <View key={s.user_id} className="flex-row justify-between">
                       <Text variant="label">{memberName(s.user_id)}</Text>

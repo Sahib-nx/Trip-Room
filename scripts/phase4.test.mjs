@@ -188,3 +188,116 @@ describe('Phase 4 summary & negative kitty calculations', () => {
     assert.equal(summary.holderRemainingPaise.alice, -3000);
   });
 });
+
+describe('Phase 4 split default & payer warning helpers', () => {
+  it('defaults member-paid expenses to only the person adding, and kitty to all members', () => {
+    assert.deepEqual(
+      money.getDefaultSplitMemberIds({
+        paymentSource: 'member',
+        adderUserId: 'devcraft',
+        memberIds: ['devcraft', 'sahib_06', 'asha'],
+      }),
+      ['devcraft']
+    );
+
+    assert.deepEqual(
+      money.getDefaultSplitMemberIds({
+        paymentSource: 'kitty',
+        adderUserId: 'devcraft',
+        memberIds: ['devcraft', 'sahib_06', 'asha'],
+      }),
+      ['devcraft', 'sahib_06', 'asha']
+    );
+
+    // Fallback if adderUserId is null
+    assert.deepEqual(
+      money.getDefaultSplitMemberIds({
+        paymentSource: 'member',
+        adderUserId: null,
+        memberIds: ['devcraft', 'sahib_06'],
+      }),
+      ['devcraft']
+    );
+  });
+
+  it('flags solo selection ("only you" vs "only other") and different-payer debt warning', () => {
+    assert.deepEqual(
+      money.getSplitNoticeState({
+        selectedIds: ['devcraft'],
+        adderUserId: 'devcraft',
+        paymentSource: 'member',
+        paidBy: 'devcraft',
+      }),
+      {
+        soloKind: 'only_you',
+        soloMemberId: 'devcraft',
+        differentPayer: false,
+        createsDebt: false,
+      }
+    );
+
+    // Different payer with adder selected -> warns that this creates a debt
+    assert.deepEqual(
+      money.getSplitNoticeState({
+        selectedIds: ['devcraft'],
+        adderUserId: 'devcraft',
+        paymentSource: 'member',
+        paidBy: 'sahib_06',
+      }),
+      {
+        soloKind: 'only_you',
+        soloMemberId: 'devcraft',
+        differentPayer: true,
+        createsDebt: true,
+      }
+    );
+
+    // Different payer with only payer selected -> differentPayer true, createsDebt false
+    assert.deepEqual(
+      money.getSplitNoticeState({
+        selectedIds: ['sahib_06'],
+        adderUserId: 'devcraft',
+        paymentSource: 'member',
+        paidBy: 'sahib_06',
+      }),
+      {
+        soloKind: 'only_other',
+        soloMemberId: 'sahib_06',
+        differentPayer: true,
+        createsDebt: false,
+      }
+    );
+
+    // Shared across 2 members, no solo notice
+    assert.deepEqual(
+      money.getSplitNoticeState({
+        selectedIds: ['devcraft', 'sahib_06'],
+        adderUserId: 'devcraft',
+        paymentSource: 'member',
+        paidBy: 'devcraft',
+      }),
+      {
+        soloKind: null,
+        soloMemberId: null,
+        differentPayer: false,
+        createsDebt: false,
+      }
+    );
+
+    // Kitty expense never triggers differentPayer debt warning
+    assert.deepEqual(
+      money.getSplitNoticeState({
+        selectedIds: ['devcraft', 'sahib_06'],
+        adderUserId: 'devcraft',
+        paymentSource: 'kitty',
+        paidBy: null,
+      }),
+      {
+        soloKind: null,
+        soloMemberId: null,
+        differentPayer: false,
+        createsDebt: false,
+      }
+    );
+  });
+});
