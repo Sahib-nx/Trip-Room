@@ -3,6 +3,7 @@ import { Redirect } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/AppLogo';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -52,15 +53,9 @@ export default function SignInScreen() {
         className="flex-1 bg-background"
         contentContainerClassName="mx-auto flex-grow w-full max-w-md justify-center px-4 py-8 gap-6"
       >
-        <View className="gap-2">
-          <View
-            accessible={false}
-            className="h-12 w-12 items-center justify-center rounded-xl bg-primary"
-          >
-            <Text className="text-lg font-bold text-primary-foreground">TR</Text>
-          </View>
-          <Text variant="title">Trip Room</Text>
-          <Text variant="muted">
+        <View className="items-center gap-2">
+          <AppLogo variant="full" size={140} />
+          <Text variant="muted" className="text-center">
             Plan trips, treks, and camps together — shared packing checklists, expenses, and clean settlements.
           </Text>
         </View>

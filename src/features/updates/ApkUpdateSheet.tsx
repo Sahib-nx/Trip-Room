@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Modal, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/AppLogo';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
@@ -118,13 +119,16 @@ export function ApkUpdateSheet({
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
           className="max-h-[85%] gap-4 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
         >
-          <View className="gap-1">
-            <Text variant="heading">
-              {forced ? 'Update required' : 'New version available'}
-            </Text>
-            <Text variant="muted">
-              Trip Room {manifest.tag} · {formatBytes(asset.sizeBytes)} · {asset.abi}
-            </Text>
+          <View className="flex-row items-center gap-3">
+            <AppLogo variant="badge" size={40} />
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text variant="heading">
+                {forced ? 'Update required' : 'New version available'}
+              </Text>
+              <Text variant="muted">
+                Trip Room {manifest.tag} · {formatBytes(asset.sizeBytes)} · {asset.abi}
+              </Text>
+            </View>
           </View>
 
           {forced ? (

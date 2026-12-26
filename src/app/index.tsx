@@ -5,6 +5,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/AppLogo';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -219,15 +220,18 @@ export default function TripsHomeScreen() {
           <View className="mb-4 gap-4">
             {/* Top header */}
             <View className="flex-row items-center justify-between gap-3">
-              <View className="flex-1 gap-0.5">
-                <Text variant="title">Trips</Text>
-                {profile ? (
-                  <Text variant="muted">
-                    {profile.display_name} · @{profile.username}
-                  </Text>
-                ) : (
-                  <Text variant="muted">Loading account...</Text>
-                )}
+              <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+                <AppLogo variant="badge" size={38} />
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text variant="title">Trips</Text>
+                  {profile ? (
+                    <Text variant="muted">
+                      {profile.display_name} · @{profile.username}
+                    </Text>
+                  ) : (
+                    <Text variant="muted">Loading account...</Text>
+                  )}
+                </View>
               </View>
               <Pressable
                 accessibilityRole="button"

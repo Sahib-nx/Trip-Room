@@ -3,6 +3,7 @@ import * as Updates from 'expo-updates';
 import { Modal, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/AppLogo';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { useUpdateGuard } from './UpdateGuardContext';
@@ -58,11 +59,14 @@ export function OtaUpdateSheet() {
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
           className="gap-4 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
         >
-          <View className="gap-1">
-            <Text variant="heading">Update ready</Text>
-            <Text variant="muted">
-              A quick update to Trip Room finished downloading in the background.
-            </Text>
+          <View className="flex-row items-center gap-3">
+            <AppLogo variant="badge" size={40} />
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text variant="heading">Update ready</Text>
+              <Text variant="muted">
+                A quick update to Trip Room finished downloading in the background.
+              </Text>
+            </View>
           </View>
 
           {isUnsafeToRestart ? (

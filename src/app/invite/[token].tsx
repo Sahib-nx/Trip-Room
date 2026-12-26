@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/AppLogo';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -115,6 +116,14 @@ export default function InviteByTokenScreen() {
         className="flex-1 bg-background"
         contentContainerClassName="mx-auto w-full max-w-md px-4 py-6 gap-5"
       >
+        <View className="flex-row items-center gap-3">
+          <AppLogo variant="badge" size={40} />
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text variant="heading">Trip Room</Text>
+            <Text variant="muted">Trip invitation</Text>
+          </View>
+        </View>
+
         {network.isOffline ? (
           <StatusBanner
             tone="owed"

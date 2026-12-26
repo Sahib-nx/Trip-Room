@@ -4,6 +4,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/AppLogo';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -157,11 +158,14 @@ export default function OnboardingScreen() {
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="mx-auto w-full max-w-md px-4 py-6 gap-5"
         >
-          <View className="gap-1">
-            <Text variant="title">Set up your profile</Text>
-            <Text variant="muted">
-              Choose a unique username so friends can find and invite you to trips.
-            </Text>
+          <View className="flex-row items-center gap-3">
+            <AppLogo variant="badge" size={48} />
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text variant="title">Set up your profile</Text>
+              <Text variant="muted">
+                Choose a unique username so friends can find and invite you to trips.
+              </Text>
+            </View>
           </View>
 
           {network.isOffline ? (

@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/AppLogo';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -404,10 +405,15 @@ export default function ProfileScreen() {
 
           <Card>
             <CardHeader>
-              <Text variant="heading">App updates</Text>
-              <Text variant="muted">
-                Installed version {installedVersion.version} (build {installedVersion.versionCode}).
-              </Text>
+              <View className="flex-row items-center gap-3">
+                <AppLogo variant="badge" size={40} />
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text variant="heading">App updates</Text>
+                  <Text variant="muted">
+                    Trip Room {installedVersion.version} (build {installedVersion.versionCode}).
+                  </Text>
+                </View>
+              </View>
             </CardHeader>
             <CardContent className="gap-3">
               {updateCheckStatus ? (
