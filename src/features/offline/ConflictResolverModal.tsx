@@ -157,7 +157,7 @@ export function ConflictResolverModal({
         <View
           accessibilityViewIsModal
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="max-h-[88%] gap-4 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
+          className="max-h-[88%] gap-4 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
         >
           <View className="gap-1">
             <Text variant="heading">Entries needing review ({issues.length})</Text>

@@ -71,7 +71,7 @@ export function JoinWithCodeModal({ visible, onClose, onJoined }: JoinWithCodeMo
         <View
           accessibilityViewIsModal
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="gap-4 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
+          className="gap-4 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
         >
           <View className="gap-1">
             <Text variant="heading">Join with invite code</Text>

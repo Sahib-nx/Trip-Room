@@ -665,7 +665,7 @@ export function ExpenseFormModal({
         <View
           accessibilityViewIsModal
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="max-h-[92%] gap-3 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
+          className="max-h-[92%] gap-3 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
         >
           <Text variant="heading">
             {existingExpense ? `Edit expense (v${expectedVersion})` : 'Add expense'}
@@ -1363,7 +1363,7 @@ export function KittyFormModal({
         <View
           accessibilityViewIsModal
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="max-h-[90%] gap-3 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
+          className="max-h-[90%] gap-3 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
         >
           <Text variant="heading">
             {existingContribution

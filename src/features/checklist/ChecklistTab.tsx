@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
 
+import { CheckSquareIcon } from '@/components/AlpineIcons';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -13,6 +14,7 @@ import type { TripMemberView } from '@/features/trips/tripsApi';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
+import { alpineColors } from '@/theme/alpineTheme';
 import type { ChecklistItemRow } from '@/types/database';
 import { checklistQueryKeys } from './checklistApi';
 import { AddChecklistItemModal, EditChecklistItemModal } from './ChecklistModals';
@@ -57,7 +59,7 @@ export function ChecklistTab({
   onCloseAddModal,
   onOpenAddModal,
 }: ChecklistTabProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const queryClient = useQueryClient();
   const { entries: queueEntries, idMap, enqueue } = useOfflineQueue();
 
@@ -223,11 +225,43 @@ export function ChecklistTab({
         android_ripple={
           !isEnded && Platform.OS === 'android' ? { color: colors.secondary } : undefined
         }
-        style={({ pressed }) => [pressed && !isEnded && { opacity: 0.85 }]}
-        className="border-b border-border bg-card px-4 py-3.5"
+        style={({ pressed }) => [
+          isDark && {
+            backgroundColor: alpineColors.glassSurface,
+            borderColor: alpineColors.glassBorder,
+            borderWidth: 1,
+            borderRadius: 18,
+            marginBottom: 8,
+          },
+          pressed && !isEnded && { opacity: 0.85 },
+        ]}
+        className={cn('px-4 py-3.5', !isDark && 'border-b border-border bg-card')}
       >
         <View className="flex-row items-center gap-3">
-          <View className="flex-1 gap-1">
+          {isDark ? (
+            <View
+              className={cn(
+                'h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
+                item.status === 'packed'
+                  ? 'border-primary/50 bg-primary/15'
+                  : item.status === 'claimed'
+                    ? 'border-border bg-secondary/80'
+                    : 'border-owed/40 bg-owed/15'
+              )}
+            >
+              <CheckSquareIcon
+                size={18}
+                color={
+                  item.status === 'packed'
+                    ? colors.primary
+                    : item.status === 'claimed'
+                      ? colors.foreground
+                      : colors.owed
+                }
+              />
+            </View>
+          ) : null}
+          <View className="min-w-0 flex-1 gap-1">
             <View className="flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <Text variant="heading" className="flex-shrink">
                 {item.name}
@@ -241,7 +275,7 @@ export function ChecklistTab({
             </View>
 
             <View className="flex-row flex-wrap items-center gap-2">
-              <View className={cn('rounded-md px-2 py-0.5', badgeBg)}>
+              <View className={cn('px-2 py-0.5', isDark ? 'rounded-full' : 'rounded-md', badgeBg)}>
                 <Text variant="mono" className={badgeFg}>
                   {formatChecklistStatus(item.status).toUpperCase()}
                 </Text>
@@ -249,7 +283,7 @@ export function ChecklistTab({
               {item._syncState ? (
                 <View
                   className={cn(
-                    'rounded-md px-2 py-0.5',
+                    'rounded-full px-2 py-0.5',
                     item._syncState === 'pending' ? 'bg-owed' : 'bg-destructive'
                   )}
                 >
@@ -330,12 +364,25 @@ export function ChecklistTab({
                     }
                     style={({ pressed }) => [pressed && { opacity: 0.8 }]}
                     className={cn(
-                      'min-h-12 items-center justify-center rounded-lg border px-3.5',
+                      'min-h-12 flex-row items-center justify-center gap-1.5 border px-3.5',
+                      isDark ? 'rounded-full' : 'rounded-lg',
                       selected
                         ? 'border-primary bg-primary'
                         : 'border-input bg-card'
                     )}
                   >
+                    {isDark && !selected ? (
+                      <View
+                        className={cn(
+                          'h-1.5 w-1.5 rounded-full',
+                          f.value === 'mine'
+                            ? 'bg-primary'
+                            : f.value === 'unclaimed'
+                              ? 'bg-owed'
+                              : 'bg-muted-foreground'
+                        )}
+                      />
+                    ) : null}
                     <Text
                       variant="label"
                       className={selected ? 'text-primary-foreground' : 'text-foreground'}

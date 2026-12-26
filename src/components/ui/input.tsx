@@ -34,7 +34,7 @@ export function Input({
   accessibilityLabel,
   ...props
 }: InputProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { setTyping } = useUpdateGuard();
   const inputId = useId();
   const [focused, setFocused] = useState(false);
@@ -63,14 +63,24 @@ export function Input({
           setFocused(false);
           onBlur?.(e);
         }}
+        style={
+          isDark
+            ? {
+                backgroundColor: editable
+                  ? 'rgba(255, 255, 255, 0.06)'
+                  : 'rgba(255, 255, 255, 0.03)',
+              }
+            : undefined
+        }
         className={cn(
-          'min-h-12 rounded-lg border bg-card px-3.5 py-2.5 text-base leading-6 text-foreground',
+          'min-h-12 border px-3.5 py-2.5 text-base leading-6 text-foreground',
+          isDark ? 'rounded-xl' : 'rounded-lg bg-card',
           error
             ? 'border-destructive'
             : focused
               ? 'border-ring'
               : 'border-input',
-          !editable && 'bg-muted text-muted-foreground',
+          !editable && (isDark ? 'text-muted-foreground' : 'bg-muted text-muted-foreground'),
           inputClassName
         )}
         {...props}

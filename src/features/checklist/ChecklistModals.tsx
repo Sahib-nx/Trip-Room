@@ -158,7 +158,7 @@ export function AddChecklistItemModal({
         <View
           accessibilityViewIsModal
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="max-h-[90%] gap-4 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
+          className="max-h-[90%] gap-4 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
         >
           <Text variant="heading">Add checklist item</Text>
 
@@ -360,7 +360,7 @@ export function EditChecklistItemModal({
         <View
           accessibilityViewIsModal
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="max-h-[90%] gap-4 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
+          className="max-h-[90%] gap-4 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
         >
           <Text variant="heading">Edit item</Text>
 

@@ -36,7 +36,7 @@ function AppShell() {
 
   const stackHeaderOptions = {
     headerShown: true,
-    headerStyle: { backgroundColor: colors.background },
+    headerStyle: { backgroundColor: isDark ? '#051215' : colors.background },
     headerTintColor: colors.foreground,
     headerShadowVisible: false,
   };

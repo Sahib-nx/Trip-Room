@@ -57,7 +57,7 @@ export function OtaUpdateSheet() {
         <View
           accessibilityViewIsModal
           style={{ paddingBottom: Math.max(insets.bottom, 16) }}
-          className="gap-4 rounded-t-2xl border-t border-border bg-card px-5 pt-5"
+          className="gap-4 rounded-t-3xl border-t border-border bg-card px-5 pt-5"
         >
           <View className="flex-row items-center gap-3">
             <AppLogo variant="badge" size={40} />

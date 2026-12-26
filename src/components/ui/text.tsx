@@ -7,12 +7,12 @@ const textVariants = cva('text-foreground', {
   variants: {
     variant: {
       default: 'text-base leading-6 font-normal',
-      title: 'text-2xl leading-8 font-bold tracking-tight',
-      heading: 'text-lg leading-6 font-semibold',
+      title: 'text-[26px] leading-8 font-bold tracking-tight',
+      heading: 'text-[17px] leading-6 font-bold tracking-tight',
       label: 'text-sm leading-5 font-semibold',
       muted: 'text-sm leading-5 text-muted-foreground',
-      mono: 'text-xs leading-4 font-medium tracking-wide',
-      money: 'text-2xl leading-8 font-bold',
+      mono: 'text-xs leading-4 font-semibold tracking-wide',
+      money: 'text-2xl leading-8 font-bold tracking-tight',
     },
   },
   defaultVariants: {
