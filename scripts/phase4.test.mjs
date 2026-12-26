@@ -334,3 +334,103 @@ describe('Simplified expense flow: validatePartPayment', () => {
     assert.equal(money.validatePartPayment({ ...base, memberId: 'me' }).valid, false);
   });
 });
+
+describe('Expenses summary: "I spent" own-pocket calculation', () => {
+  it('I add ₹2,000 with 2 members: total ₹2,000, I spent ₹2,000, my share ₹1,000', () => {
+    const res = money.computeTripFinanceSummary(
+      [
+        {
+          amount_paise: 200000,
+          payment_source: 'member',
+          paid_by: 'me',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [
+            { user_id: 'me', amount_paise: 100000 },
+            { user_id: 'friend', amount_paise: 100000 },
+          ],
+        },
+      ],
+      [],
+      'me',
+      []
+    );
+    assert.equal(res.tripTotalPaise, 200000);
+    assert.equal(res.mySpentPaise, 200000);
+    assert.equal(res.mySharePaise, 100000);
+  });
+
+  it('Friend gives me ₹500 confirmed: total ₹2,000, I spent ₹1,500, my share ₹1,000', () => {
+    const res = money.computeTripFinanceSummary(
+      [
+        {
+          amount_paise: 200000,
+          payment_source: 'member',
+          paid_by: 'me',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [
+            { user_id: 'me', amount_paise: 100000 },
+            { user_id: 'friend', amount_paise: 100000 },
+          ],
+        },
+      ],
+      [],
+      'me',
+      [
+        { from_user_id: 'friend', to_user_id: 'me', amount_paise: 50000, status: 'confirmed' },
+        { from_user_id: 'friend', to_user_id: 'me', amount_paise: 30000, status: 'pending' },
+      ]
+    );
+    assert.equal(res.tripTotalPaise, 200000);
+    assert.equal(res.mySpentPaise, 150000);
+    assert.equal(res.mySharePaise, 100000);
+  });
+
+  it('counts personal expenses, my kitty contributions, and cash given; excludes held kitty money', () => {
+    const res = money.computeTripFinanceSummary(
+      [
+        {
+          // Personal expense paid by me: counts in total, I spent, and my share
+          amount_paise: 40000,
+          payment_source: 'member',
+          paid_by: 'me',
+          kitty_holder_id: null,
+          deleted_at: null,
+          splits: [{ user_id: 'me', amount_paise: 40000 }],
+        },
+        {
+          // Paid from kitty that I HOLD (contributed by friend): must NOT count in I spent
+          amount_paise: 200000,
+          payment_source: 'kitty',
+          paid_by: null,
+          kitty_holder_id: 'me',
+          deleted_at: null,
+          splits: [
+            { user_id: 'me', amount_paise: 100000 },
+            { user_id: 'friend', amount_paise: 100000 },
+          ],
+        },
+      ],
+      [
+        // Friend contributed ₹3,000 held by me -> NOT my pocket
+        { contributor_id: 'friend', holder_id: 'me', amount_paise: 300000, deleted_at: null },
+        // I contributed ₹1,000 held by friend -> IS my pocket
+        { contributor_id: 'me', holder_id: 'friend', amount_paise: 100000, deleted_at: null },
+      ],
+      'me',
+      [
+        // I gave ₹250 cash to friend -> IS my pocket
+        { from_user_id: 'me', to_user_id: 'friend', amount_paise: 25000, status: 'confirmed' },
+        // Rejected/cancelled ignored
+        { from_user_id: 'me', to_user_id: 'friend', amount_paise: 99900, status: 'rejected' },
+        { from_user_id: 'friend', to_user_id: 'me', amount_paise: 99900, status: 'cancelled' },
+      ]
+    );
+    assert.equal(res.tripTotalPaise, 240000);
+    // 40000 (personal) + 100000 (my kitty contribution) + 25000 (cash given) = 165000
+    assert.equal(res.mySpentPaise, 165000);
+    // 40000 (personal) + 100000 (kitty expense share) = 140000
+    assert.equal(res.mySharePaise, 140000);
+  });
+});

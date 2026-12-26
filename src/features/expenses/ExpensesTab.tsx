@@ -19,6 +19,7 @@ import {
 } from '@/features/offline/offlineQueueLogic';
 import type { OverlaidExpenseItem, OverlaidKittyItem } from '@/features/offline/types';
 import type { TripMemberView } from '@/features/trips/tripsApi';
+import { formatIsoDate } from '@/features/trips/validation';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
@@ -125,8 +126,8 @@ export function ExpensesTab({
   );
 
   const summary = useMemo(
-    () => computeTripFinanceSummary(expenses, kittyRows, userId),
-    [expenses, kittyRows, userId]
+    () => computeTripFinanceSummary(expenses, kittyRows, userId, settlements),
+    [expenses, kittyRows, userId, settlements]
   );
 
   const negativeHolders = useMemo(
@@ -282,7 +283,7 @@ export function ExpensesTab({
                 {exp.title}
               </Text>
               <Text variant="muted">
-                Paid by {payerText} · {exp.expense_date}
+                Paid by {payerText} · {formatIsoDate(exp.expense_date)}
               </Text>
               {mySplit > 0 ? (
                 <Text variant="muted">Your share: {formatPaise(mySplit)}</Text>
@@ -353,7 +354,7 @@ export function ExpensesTab({
               Kitty deposit
             </Text>
             <Text variant="muted">
-              {memberName(k.contributor_id)} → held by {memberName(k.holder_id)} · {k.contribution_date}
+              {memberName(k.contributor_id)} → held by {memberName(k.holder_id)} · {formatIsoDate(k.contribution_date)}
             </Text>
             {k.note ? <Text variant="muted">{k.note}</Text> : null}
           </View>
@@ -419,26 +420,32 @@ export function ExpensesTab({
         }
         ListHeaderComponent={
           <View className="mb-3 gap-3">
-            {/* Live summary card (Field Ledger tabular numerals) */}
+            {/* Live summary card (Field Ledger tabular numerals — wraps cleanly on 360dp + large font) */}
             <Card>
-              <CardContent className="gap-0">
-                <View className="flex-row justify-between gap-3">
-                  <View className="flex-1 gap-0.5">
-                    <Text variant="muted">Trip total</Text>
-                    <Text variant="money">{formatPaise(summary.tripTotalPaise)}</Text>
-                  </View>
-                  <View className="flex-1 items-end gap-0.5">
-                    <Text variant="muted">My share</Text>
-                    <Text variant="money" className="text-owed">
-                      {formatPaise(summary.mySharePaise)}
-                    </Text>
-                  </View>
+              <CardContent className="gap-2">
+                <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <Text variant="muted">Trip total</Text>
+                  <Text variant="money">{formatPaise(summary.tripTotalPaise)}</Text>
+                </View>
+                <CardDivider className="my-0" />
+                <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <Text variant="muted">I spent</Text>
+                  <Text variant="money" className="text-primary">
+                    {formatPaise(summary.mySpentPaise)}
+                  </Text>
+                </View>
+                <CardDivider className="my-0" />
+                <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <Text variant="muted">My share</Text>
+                  <Text variant="money" className="text-owed">
+                    {formatPaise(summary.mySharePaise)}
+                  </Text>
                 </View>
 
                 {summary.kittyContributedPaise > 0 || summary.kittySpentPaise > 0 ? (
                   <>
-                    <CardDivider />
-                    <View className="flex-row items-baseline justify-between">
+                    <CardDivider className="my-0" />
+                    <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                       <Text variant="muted">Shared kitty remaining</Text>
                       <Text
                         variant="heading"

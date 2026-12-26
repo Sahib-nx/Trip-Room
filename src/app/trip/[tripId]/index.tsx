@@ -95,20 +95,20 @@ export default function TripDetailScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       edges={['top', 'left', 'right']}
     >
-      {/* Trip header */}
-      <View className="flex-row flex-wrap items-center gap-2 border-b border-border bg-background px-4 py-3">
+      {/* Trip header: name + dates wrap on the left; Members stays pinned top-right on phones & tablets */}
+      <View className="flex-row items-start gap-2 border-b border-border bg-background px-4 py-3">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to Trips"
           onPress={() => router.back()}
           android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
           style={({ pressed }) => [pressed && { opacity: 0.7 }]}
-          className="min-h-12 min-w-12 items-center justify-center rounded-lg"
+          className="min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg"
         >
           <Text variant="heading">←</Text>
         </Pressable>
 
-        <View className="flex-1 min-w-36 gap-0.5">
+        <View className="min-w-0 flex-1 gap-0.5 pt-2">
           <Text variant="heading">
             {trip ? trip.name : tripQuery.isError ? 'Trip' : 'Loading trip...'}
           </Text>
@@ -120,11 +120,13 @@ export default function TripDetailScreen() {
           ) : null}
         </View>
 
-        <Button
-          label={memberCount > 0 ? `Members (${memberCount})` : 'Members'}
-          variant="outline"
-          onPress={openMembers}
-        />
+        <View className="shrink-0 pt-0.5">
+          <Button
+            label={memberCount > 0 ? `Members (${memberCount})` : 'Members'}
+            variant="outline"
+            onPress={openMembers}
+          />
+        </View>
       </View>
 
       {/* Strictly 3 tabs: Checklist, Expenses, Balances */}

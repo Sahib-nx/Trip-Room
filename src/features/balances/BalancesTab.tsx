@@ -34,7 +34,11 @@ import {
   applyKittyQueueOverlay,
 } from '@/features/offline/offlineQueueLogic';
 import { tripQueryKeys, type TripMemberView } from '@/features/trips/tripsApi';
-import { formatDateRange, formatTripType } from '@/features/trips/validation';
+import {
+  formatDateRange,
+  formatLocalDateFromTimestamp,
+  formatTripType,
+} from '@/features/trips/validation';
 import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
@@ -1150,7 +1154,7 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                     </View>
                     <View className="flex-row flex-wrap items-center justify-between gap-2">
                       <Text variant="muted" className="flex-shrink">
-                        {st.created_at.slice(0, 10)}
+                        {formatLocalDateFromTimestamp(st.created_at)}
                         {st.note ? ` · ${st.note}` : ''}
                       </Text>
                       <View className={cn('rounded-md px-2 py-0.5', badge.bg)}>

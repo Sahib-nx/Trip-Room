@@ -6,19 +6,29 @@ export interface SplitEntry {
 export interface SummaryExpenseInput {
   amount_paise: number;
   payment_source: 'member' | 'kitty';
+  paid_by?: string | null;
   kitty_holder_id: string | null;
   deleted_at: string | null;
   splits: readonly SplitEntry[];
 }
 
 export interface SummaryKittyInput {
+  contributor_id?: string;
   holder_id: string;
   amount_paise: number;
   deleted_at: string | null;
 }
 
+export interface SummarySettlementInput {
+  from_user_id: string;
+  to_user_id: string;
+  amount_paise: number;
+  status: 'pending' | 'confirmed' | 'rejected' | 'cancelled';
+}
+
 export interface TripFinanceSummary {
   tripTotalPaise: number;
+  mySpentPaise: number;
   mySharePaise: number;
   kittyContributedPaise: number;
   kittySpentPaise: number;
@@ -177,15 +187,20 @@ export function validateCustomSplits(
 }
 
 /**
- * Computes live trip total, caller's share, overall kitty balance, and per-holder kitty balances.
- * Excludes soft-deleted records.
+ * Computes live trip total, caller's own-pocket spending ("I spent"), caller's share,
+ * overall kitty balance, and per-holder kitty balances.
+ * "I spent" = member-paid expenses I paid (including personal) + my kitty contributions
+ * + confirmed cash I gave others - confirmed cash others gave me (never kitty money I only hold).
+ * Excludes soft-deleted records and unconfirmed settlements.
  */
 export function computeTripFinanceSummary(
   expenses: readonly SummaryExpenseInput[],
   kittyContributions: readonly SummaryKittyInput[],
-  userId: string | null
+  userId: string | null,
+  settlements: readonly SummarySettlementInput[] = []
 ): TripFinanceSummary {
   let tripTotalPaise = 0;
+  let mySpentPaise = 0;
   let mySharePaise = 0;
   let kittyContributedPaise = 0;
   let kittySpentPaise = 0;
@@ -196,6 +211,9 @@ export function computeTripFinanceSummary(
     kittyContributedPaise += k.amount_paise;
     holderRemainingPaise[k.holder_id] =
       (holderRemainingPaise[k.holder_id] ?? 0) + k.amount_paise;
+    if (userId && k.contributor_id === userId) {
+      mySpentPaise += k.amount_paise;
+    }
   }
 
   for (const e of expenses) {
@@ -208,6 +226,9 @@ export function computeTripFinanceSummary(
         holderRemainingPaise[e.kitty_holder_id] =
           (holderRemainingPaise[e.kitty_holder_id] ?? 0) - e.amount_paise;
       }
+    } else if (userId && e.paid_by === userId) {
+      // Member-paid expenses I paid from my own pocket (personal included).
+      mySpentPaise += e.amount_paise;
     }
 
     if (userId) {
@@ -219,8 +240,21 @@ export function computeTripFinanceSummary(
     }
   }
 
+  if (userId) {
+    for (const s of settlements) {
+      if (s.status !== 'confirmed') continue;
+      if (s.from_user_id === userId) {
+        mySpentPaise += s.amount_paise;
+      }
+      if (s.to_user_id === userId) {
+        mySpentPaise -= s.amount_paise;
+      }
+    }
+  }
+
   return {
     tripTotalPaise,
+    mySpentPaise,
     mySharePaise,
     kittyContributedPaise,
     kittySpentPaise,

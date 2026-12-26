@@ -12,6 +12,7 @@ import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { createTrip, tripQueryKeys } from '@/features/trips/tripsApi';
 import {
+  getLocalTodayIso,
   validateTripDate,
   validateTripDateRange,
   validateTripName,
@@ -29,10 +30,6 @@ const TRIP_TYPES: readonly { value: TripType; label: string }[] = [
   { value: 'camp', label: 'Camp' },
 ];
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export default function NewTripScreen() {
   const { userId, isInitializing } = useAuth();
   const { colors } = useAppTheme();
@@ -40,7 +37,7 @@ export default function NewTripScreen() {
   const queryClient = useQueryClient();
   const router = useRouter();
 
-  const defaultDate = todayIso();
+  const defaultDate = getLocalTodayIso();
   const [name, setName] = useState('');
   const [tripType, setTripType] = useState<TripType>('trip');
   const [startDate, setStartDate] = useState(defaultDate);

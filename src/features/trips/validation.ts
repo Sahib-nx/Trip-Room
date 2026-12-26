@@ -84,9 +84,80 @@ export function formatTripType(type: TripType): string {
   return 'Trip';
 }
 
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+/**
+ * Returns today's date in the device's LOCAL timezone as YYYY-MM-DD.
+ * Avoids `toISOString().slice(0, 10)` which returns yesterday between 00:00 and 05:29 IST.
+ */
+export function getLocalTodayIso(now: Date = new Date()): string {
+  const year = String(now.getFullYear());
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Formats a YYYY-MM-DD date string purely from its parts (zero UTC timezone shift),
+ * e.g. "2026-12-26" -> "26 Dec 2026".
+ */
+export function formatIsoDate(raw: string): string {
+  const match = raw.trim().match(DATE_REGEX);
+  if (!match) return raw;
+  const year = match[1];
+  const monthIndex = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const monthLabel = SHORT_MONTHS[monthIndex];
+  if (!monthLabel) return raw;
+  return `${day} ${monthLabel} ${year}`;
+}
+
+/**
+ * Formats a UTC timestamptz string as a local calendar date, e.g. "26 Dec 2026".
+ */
+export function formatLocalDateFromTimestamp(timestamp: string): string {
+  const d = new Date(timestamp);
+  if (Number.isNaN(d.getTime())) return timestamp;
+  return formatIsoDate(getLocalTodayIso(d));
+}
+
 export function formatDateRange(startDate: string, endDate: string): string {
-  if (startDate === endDate) return startDate;
-  return `${startDate} → ${endDate}`;
+  const startMatch = startDate.trim().match(DATE_REGEX);
+  const endMatch = endDate.trim().match(DATE_REGEX);
+  if (!startMatch || !endMatch) {
+    return startDate === endDate ? startDate : `${startDate} – ${endDate}`;
+  }
+
+  const sYear = startMatch[1];
+  const sMonth = SHORT_MONTHS[Number(startMatch[2]) - 1];
+  const sDay = Number(startMatch[3]);
+  const eYear = endMatch[1];
+  const eMonth = SHORT_MONTHS[Number(endMatch[2]) - 1];
+  const eDay = Number(endMatch[3]);
+
+  if (!sMonth || !eMonth) {
+    return startDate === endDate ? startDate : `${startDate} – ${endDate}`;
+  }
+  if (startDate.trim() === endDate.trim()) {
+    return `${sDay} ${sMonth} ${sYear}`;
+  }
+  if (sYear === eYear) {
+    return `${sDay} ${sMonth} – ${eDay} ${eMonth} ${eYear}`;
+  }
+  return `${sDay} ${sMonth} ${sYear} – ${eDay} ${eMonth} ${eYear}`;
 }
 
 export function buildInviteDeepLink(token: string): string {

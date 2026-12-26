@@ -74,4 +74,16 @@ describe('Phase 2 trip & invite validation', () => {
     assert.match(msg, /ABCD-2345/);
     assert.match(msg, /releases\/latest/);
   });
+
+  it('formats dates cleanly without UTC timezone shifts', () => {
+    assert.equal(val.formatIsoDate('2026-12-26'), '26 Dec 2026');
+    assert.equal(val.formatDateRange('2026-12-26', '2026-12-26'), '26 Dec 2026');
+    assert.equal(val.formatDateRange('2026-12-26', '2026-12-28'), '26 Dec – 28 Dec 2026');
+    assert.equal(val.formatDateRange('2026-12-28', '2027-01-02'), '28 Dec 2026 – 2 Jan 2027');
+
+    // Local YYYY-MM-DD uses getFullYear/getMonth/getDate (never toISOString UTC shift)
+    const earlyLocal = new Date(2026, 11, 26, 0, 30, 0); // 00:30 local on 26 Dec 2026
+    assert.equal(val.getLocalTodayIso(earlyLocal), '2026-12-26');
+    assert.equal(val.formatLocalDateFromTimestamp(earlyLocal.toISOString()), '26 Dec 2026');
+  });
 });

@@ -21,7 +21,7 @@ import {
 import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
 import { isLocalEntityId, makeLocalEntityId } from '@/features/offline/offlineQueueLogic';
 import type { TripMemberView } from '@/features/trips/tripsApi';
-import { validateTripDate } from '@/features/trips/validation';
+import { getLocalTodayIso, validateTripDate } from '@/features/trips/validation';
 import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
@@ -55,10 +55,6 @@ import {
   type SplitEntry,
 } from './money';
 import { savePendingPartPayment } from './pendingPartPaymentStorage';
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export interface ExpenseSavedResult {
   partPaymentWarning?: string;
@@ -143,7 +139,7 @@ export function ExpenseFormModal({
   const [paidBy, setPaidBy] = useState<string | null>(defaultPayerId);
   const [kittyHolderId, setKittyHolderId] = useState<string | null>(defaultKittyHolderId);
   const [expenseDate, setExpenseDate] = useState(
-    existingExpense?.expense_date ?? todayIso()
+    existingExpense?.expense_date ?? getLocalTodayIso()
   );
   const [isPersonal, setIsPersonal] = useState<boolean>(
     existingExpense?.is_personal ?? false
@@ -1185,7 +1181,7 @@ export function KittyFormModal({
     existingContribution ? paiseToInputString(existingContribution.amount_paise) : ''
   );
   const [contributionDate, setContributionDate] = useState(
-    existingContribution?.contribution_date ?? todayIso()
+    existingContribution?.contribution_date ?? getLocalTodayIso()
   );
   const [note, setNote] = useState(existingContribution?.note ?? '');
   const [formError, setFormError] = useState<string | null>(null);
