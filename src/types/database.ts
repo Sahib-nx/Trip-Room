@@ -425,6 +425,14 @@ export type Database = {
         Args: { p_trip_id: string };
         Returns: Json;
       };
+      delete_trip: {
+        Args: { p_trip_id: string };
+        Returns: Json;
+      };
+      transfer_admin_and_leave_trip: {
+        Args: { p_trip_id: string; p_new_admin_id: string };
+        Returns: Json;
+      };
       claim_checklist_item: {
         Args: { p_item_id: string };
         Returns: Json;

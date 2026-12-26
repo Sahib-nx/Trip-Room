@@ -786,3 +786,120 @@ export async function leaveTrip(input: {
 
   return { tripDeleted: Boolean(obj.trip_deleted) };
 }
+
+export async function deleteTrip(input: {
+  tripId: string;
+  isOffline: boolean;
+}): Promise<void> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to delete this trip.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('delete_trip', {
+    p_trip_id: input.tripId,
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+
+  const obj = data as Record<string, unknown> | null;
+  if (!obj || obj.ok !== true) {
+    const code = String(obj?.error_code ?? '');
+    if (code === 'NOT_TRIP_ADMIN') {
+      throw new AppError({
+        kind: 'http',
+        status: 403,
+        userMessage: 'Only trip admins can delete this trip.',
+        retryable: false,
+      });
+    }
+    if (code === 'PENDING_SETTLEMENTS') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'Confirm, reject, or cancel all pending payments before deleting this trip.',
+        retryable: false,
+      });
+    }
+    if (code === 'UNSETTLED_BALANCES') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'Settle all member balances to ₹0.00 before deleting this trip.',
+        retryable: false,
+      });
+    }
+    throw new AppError({
+      kind: 'unknown',
+      userMessage: 'Could not delete this trip right now. Please try again.',
+      retryable: false,
+    });
+  }
+}
+
+export async function transferAdminAndLeaveTrip(input: {
+  tripId: string;
+  newAdminId: string;
+  isOffline: boolean;
+}): Promise<void> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to transfer admin and leave.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('transfer_admin_and_leave_trip', {
+    p_trip_id: input.tripId,
+    p_new_admin_id: input.newAdminId,
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+
+  const obj = data as Record<string, unknown> | null;
+  if (!obj || obj.ok !== true) {
+    const code = String(obj?.error_code ?? '');
+    if (code === 'PENDING_SETTLEMENTS') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage:
+          'Confirm, reject, or cancel your pending payments before leaving this trip.',
+        retryable: false,
+      });
+    }
+    if (code === 'NON_ZERO_BALANCE') {
+      throw new AppError({
+        kind: 'http',
+        status: 409,
+        userMessage: 'Settle your balance to ₹0.00 before leaving this trip.',
+        retryable: false,
+      });
+    }
+    if (code === 'NEW_ADMIN_NOT_MEMBER' || code === 'INVALID_NEW_ADMIN') {
+      throw new AppError({
+        kind: 'http',
+        status: 400,
+        userMessage: 'Choose a current member to become the new admin.',
+        retryable: false,
+      });
+    }
+    if (code === 'NOT_TRIP_ADMIN') {
+      throw new AppError({
+        kind: 'http',
+        status: 403,
+        userMessage: 'Only trip admins can transfer the admin role.',
+        retryable: false,
+      });
+    }
+    throw new AppError({
+      kind: 'unknown',
+      userMessage: 'Could not transfer admin and leave right now. Please try again.',
+      retryable: false,
+    });
+  }
+}

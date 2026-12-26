@@ -449,8 +449,20 @@ describe('Phase 5B split styles, breakdown & switch preview', () => {
     assert.equal(bd.memberCount, 2);
     assert.equal(bd.equalSharePerMemberPaise, 25000);
     assert.deepEqual(bd.memberRows, [
-      { userId: 'a', paidPaise: 60000, sharePaise: 35000, netBalancePaise: 25000 },
-      { userId: 'b', paidPaise: 0, sharePaise: 25000, netBalancePaise: -25000 },
+      {
+        userId: 'a',
+        paidPaise: 60000,
+        sharePaise: 35000,
+        personalSharePaise: 10000,
+        netBalancePaise: 25000,
+      },
+      {
+        userId: 'b',
+        paidPaise: 0,
+        sharePaise: 25000,
+        personalSharePaise: 0,
+        netBalancePaise: -25000,
+      },
     ]);
   });
 

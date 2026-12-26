@@ -311,6 +311,7 @@ export interface MemberFinanceBreakdown {
   userId: string;
   paidPaise: number;
   sharePaise: number;
+  personalSharePaise: number;
   netBalancePaise: number;
 }
 
@@ -338,6 +339,7 @@ export function computeBalancesBreakdown(input: {
 }): BalancesSummaryBreakdown {
   const paidMap = new Map<string, number>();
   const shareMap = new Map<string, number>();
+  const personalShareMap = new Map<string, number>();
   const allIds = new Set<string>(input.memberIds);
 
   for (const id of Object.keys(input.balancesByUserId)) {
@@ -365,6 +367,12 @@ export function computeBalancesBreakdown(input: {
 
     for (const sp of e.splits) {
       shareMap.set(sp.user_id, (shareMap.get(sp.user_id) ?? 0) + sp.amount_paise);
+      if (e.is_personal) {
+        personalShareMap.set(
+          sp.user_id,
+          (personalShareMap.get(sp.user_id) ?? 0) + sp.amount_paise
+        );
+      }
       allIds.add(sp.user_id);
     }
   }
@@ -378,6 +386,7 @@ export function computeBalancesBreakdown(input: {
       userId,
       paidPaise: paidMap.get(userId) ?? 0,
       sharePaise: shareMap.get(userId) ?? 0,
+      personalSharePaise: personalShareMap.get(userId) ?? 0,
       netBalancePaise: input.balancesByUserId[userId] ?? 0,
     }))
     .sort((a, b) => {

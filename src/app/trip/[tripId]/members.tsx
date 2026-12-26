@@ -22,13 +22,15 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getAvatarPublicUrl } from '@/features/auth/avatarImage';
-import { previewSplitStyleChange } from '@/features/balances/balances';
+import { computeNetBalances, previewSplitStyleChange } from '@/features/balances/balances';
+import { settlementQueryKeys } from '@/features/balances/settlementsApi';
 import { useTripSettlements } from '@/features/balances/useSettlements';
 import { expenseQueryKeys } from '@/features/expenses/expensesApi';
 import { formatPaise } from '@/features/expenses/money';
 import { useTripExpenses, useTripKittyContributions } from '@/features/expenses/useExpenses';
 import {
   cancelTripInvitation,
+  deleteTrip,
   leaveTrip,
   promoteMemberToAdmin,
   removeTripMember,
@@ -36,6 +38,7 @@ import {
   searchUsersByUsername,
   sendTripInvitation,
   setTripSplitStyle,
+  transferAdminAndLeaveTrip,
   tripQueryKeys,
   type TripMemberView,
 } from '@/features/trips/tripsApi';
@@ -86,6 +89,10 @@ export default function TripMembersScreen() {
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [pendingStyleTarget, setPendingStyleTarget] = useState<TripSplitStyle | null>(null);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [selectedNewAdminId, setSelectedNewAdminId] = useState<string | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -344,27 +351,63 @@ export default function TripMembersScreen() {
     );
   }
 
+  const otherMembers = members.filter((m) => m.user_id !== userId);
+  const isOnlyMember = members.length <= 1;
+  const hasPendingSettlements = (settlementsQuery.data ?? []).some(
+    (s) => s.status === 'pending'
+  );
+  const tripBalancesMap = computeNetBalances({
+    memberIds: members.map((m) => m.user_id),
+    expenses: expensesQuery.data ?? [],
+    kittyContributions: kittyQuery.data ?? [],
+    settlements: settlementsQuery.data ?? [],
+  });
+  const hasUnsettledBalances = Object.values(tripBalancesMap).some((v) => v !== 0);
+  const deleteBlockedReason =
+    !isOnlyMember && hasPendingSettlements
+      ? 'Confirm, reject, or cancel all pending payments before deleting this trip.'
+      : !isOnlyMember && hasUnsettledBalances
+        ? 'Settle all member balances to ₹0.00 before deleting this trip.'
+        : null;
+  const needsDeleteTyping = !isOnlyMember && !deleteBlockedReason;
+  const canConfirmDelete =
+    !deleteBlockedReason &&
+    (!needsDeleteTyping || deleteConfirmText.trim().toUpperCase() === 'DELETE');
+
+  async function cleanupAndExitTrip() {
+    if (!tripId || !userId) return;
+    queryClient.removeQueries({ queryKey: tripQueryKeys.tripDetail(tripId) });
+    queryClient.removeQueries({ queryKey: tripQueryKeys.tripMembers(tripId) });
+    queryClient.removeQueries({ queryKey: checklistQueryKeys.items(tripId) });
+    queryClient.removeQueries({ queryKey: expenseQueryKeys.expenses(tripId) });
+    queryClient.removeQueries({ queryKey: expenseQueryKeys.kitty(tripId) });
+    queryClient.removeQueries({ queryKey: settlementQueryKeys.list(tripId) });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: tripQueryKeys.myTrips(userId) }),
+      queryClient.invalidateQueries({ queryKey: tripQueryKeys.myInvitations(userId) }),
+    ]);
+    router.replace('/');
+  }
+
   function confirmLeaveTrip() {
     if (!tripId || !userId || busyKey) return;
-    const isOnlyMember = members.length === 1;
     const otherAdmins = members.filter((m) => m.user_id !== userId && m.role === 'admin');
 
     if (!isOnlyMember && isAdmin && otherAdmins.length === 0) {
-      setActionError(
-        'You are the only admin. Tap "Make admin" on another member before leaving.'
-      );
+      setSelectedNewAdminId(otherMembers[0]?.user_id ?? null);
+      setTransferModalOpen(true);
       return;
     }
 
     Alert.alert(
-      isOnlyMember ? 'Delete empty trip?' : 'Leave this trip?',
+      isOnlyMember ? 'Leave empty trip?' : 'Leave this trip?',
       isOnlyMember
-        ? 'You are the only member left. Leaving will permanently delete this trip.'
+        ? 'You are the only member left. Leaving will delete this empty trip.'
         : 'You will lose access to this trip unless invited again.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: isOnlyMember ? 'Delete trip' : 'Leave trip',
+          text: 'Leave trip',
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -372,8 +415,7 @@ export default function TripMembersScreen() {
               setBusyKey('leave');
               try {
                 await leaveTrip({ tripId, isOffline: network.isOffline });
-                await queryClient.invalidateQueries({ queryKey: tripQueryKeys.myTrips(userId) });
-                router.replace('/');
+                await cleanupAndExitTrip();
               } catch (err) {
                 setActionError(normalizeError(err, { isOffline: network.isOffline }).userMessage);
               } finally {
@@ -384,6 +426,41 @@ export default function TripMembersScreen() {
         },
       ]
     );
+  }
+
+  async function handleConfirmTransferAndLeave() {
+    if (!tripId || !selectedNewAdminId || busyKey) return;
+    setTransferModalOpen(false);
+    setActionError(null);
+    setBusyKey('transfer-leave');
+    try {
+      await transferAdminAndLeaveTrip({
+        tripId,
+        newAdminId: selectedNewAdminId,
+        isOffline: network.isOffline,
+      });
+      await cleanupAndExitTrip();
+    } catch (err) {
+      setActionError(normalizeError(err, { isOffline: network.isOffline }).userMessage);
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleConfirmDeleteTrip() {
+    if (!tripId || !canConfirmDelete || busyKey) return;
+    setDeleteModalOpen(false);
+    setDeleteConfirmText('');
+    setActionError(null);
+    setBusyKey('delete-trip');
+    try {
+      await deleteTrip({ tripId, isOffline: network.isOffline });
+      await cleanupAndExitTrip();
+    } catch (err) {
+      setActionError(normalizeError(err, { isOffline: network.isOffline }).userMessage);
+    } finally {
+      setBusyKey(null);
+    }
   }
 
   const deepLink = inviteLink ? buildInviteDeepLink(inviteLink.token) : null;
@@ -700,15 +777,162 @@ export default function TripMembersScreen() {
             </CardContent>
           </Card>
 
-          <Button
-            label={members.length === 1 ? 'Leave & delete trip' : 'Leave trip'}
-            variant="destructive"
-            loading={busyKey === 'leave'}
-            disabled={Boolean(busyKey) || network.isOffline}
-            onPress={confirmLeaveTrip}
-          />
+          <View className="gap-2.5">
+            <Button
+              label="Leave trip"
+              variant={isAdmin ? 'outline' : 'destructive'}
+              loading={busyKey === 'leave' || busyKey === 'transfer-leave'}
+              disabled={Boolean(busyKey) || network.isOffline}
+              onPress={confirmLeaveTrip}
+            />
+            {isAdmin ? (
+              <Button
+                label="Delete trip"
+                variant="destructive"
+                loading={busyKey === 'delete-trip'}
+                disabled={Boolean(busyKey) || network.isOffline}
+                onPress={() => {
+                  setDeleteConfirmText('');
+                  setDeleteModalOpen(true);
+                }}
+              />
+            ) : null}
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Pick next admin & leave atomically when caller is sole admin */}
+      <Modal
+        visible={transferModalOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setTransferModalOpen(false)}
+      >
+        <View className="flex-1 justify-center bg-black/50 px-5">
+          <View
+            accessibilityViewIsModal
+            className="max-h-[85%] gap-4 rounded-2xl border border-border bg-card p-5"
+          >
+            <Text variant="heading">Choose next admin before leaving</Text>
+            <Text variant="muted">
+              You are the only admin. Pick who should manage this trip after you leave. You can leave only if your balance is ₹0.00.
+            </Text>
+
+            <ScrollView contentContainerClassName="gap-2">
+              {otherMembers.map((m) => {
+                const selected = selectedNewAdminId === m.user_id;
+                return (
+                  <Pressable
+                    key={m.user_id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    onPress={() => setSelectedNewAdminId(m.user_id)}
+                    className={cn(
+                      'min-h-12 flex-row items-center justify-between rounded-lg border px-3.5 py-2.5',
+                      selected ? 'border-primary bg-secondary' : 'border-input bg-card'
+                    )}
+                  >
+                    <View className="flex-1">
+                      <Text
+                        variant="label"
+                        className={selected ? 'text-primary' : 'text-foreground'}
+                      >
+                        {m.display_name}
+                      </Text>
+                      <Text variant="muted">@{m.username}</Text>
+                    </View>
+                    {selected ? (
+                      <Text variant="mono" className="text-primary">
+                        SELECTED
+                      </Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <View className="flex-row gap-2.5">
+              <Button
+                label="Cancel"
+                variant="secondary"
+                onPress={() => setTransferModalOpen(false)}
+                className="flex-1"
+              />
+              <Button
+                label="Transfer & leave"
+                variant="destructive"
+                disabled={!selectedNewAdminId || network.isOffline}
+                onPress={() => void handleConfirmTransferAndLeave()}
+                className="flex-1"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete trip for everyone (admin only; blocked if unsettled or pending payments exist) */}
+      <Modal
+        visible={deleteModalOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setDeleteModalOpen(false)}
+      >
+        <View className="flex-1 justify-center bg-black/50 px-5">
+          <View
+            accessibilityViewIsModal
+            className="gap-4 rounded-2xl border border-border bg-card p-5"
+          >
+            <Text variant="heading">Delete trip for everyone?</Text>
+
+            {deleteBlockedReason ? (
+              <StatusBanner
+                tone="owed"
+                title="Cannot delete yet"
+                message={deleteBlockedReason}
+              />
+            ) : (
+              <>
+                <Text variant="muted">
+                  {isOnlyMember
+                    ? 'This permanently deletes the trip, checklist, and expenses. This cannot be undone.'
+                    : `This permanently deletes this trip, checklist, expenses, and history for all ${members.length} members. This cannot be undone.`}
+                </Text>
+                {needsDeleteTyping ? (
+                  <Input
+                    label="Type DELETE to confirm"
+                    value={deleteConfirmText}
+                    onChangeText={setDeleteConfirmText}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    placeholder="DELETE"
+                  />
+                ) : null}
+              </>
+            )}
+
+            <View className="flex-row gap-2.5">
+              <Button
+                label="Cancel"
+                variant="secondary"
+                onPress={() => {
+                  setDeleteModalOpen(false);
+                  setDeleteConfirmText('');
+                }}
+                className="flex-1"
+              />
+              <Button
+                label="Delete trip"
+                variant="destructive"
+                disabled={!canConfirmDelete || network.isOffline}
+                onPress={() => void handleConfirmDeleteTrip()}
+                className="flex-1"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Confirmation modal showing exact balance impact before switching split style */}
       <Modal
