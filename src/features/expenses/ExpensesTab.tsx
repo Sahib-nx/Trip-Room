@@ -534,38 +534,78 @@ export function ExpensesTab({
               />
             ) : null}
 
-            {/* Wrapping filter chips */}
-            <View
-              accessibilityRole="radiogroup"
-              accessibilityLabel="Expense filter"
-              className="flex-row flex-wrap gap-2"
-            >
-              {FILTERS.map((f) => {
-                const selected = filter === f.value;
-                return (
-                  <Pressable
-                    key={f.value}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    onPress={() => setFilter(f.value)}
-                    android_ripple={
-                      Platform.OS === 'android' ? { color: colors.secondary } : undefined
-                    }
-                    className={cn(
-                      'min-h-12 items-center justify-center rounded-lg border px-3.5',
-                      selected ? 'border-primary bg-primary' : 'border-input bg-card'
-                    )}
-                  >
-                    <Text
-                      variant="label"
-                      className={selected ? 'text-primary-foreground' : 'text-foreground'}
+            {/* Compact single-row filter card matching summary card; wraps on very large system fonts */}
+            {useStackedSummary ? (
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel="Expense filter"
+                className="flex-row flex-wrap gap-2"
+              >
+                {FILTERS.map((f) => {
+                  const selected = filter === f.value;
+                  return (
+                    <Pressable
+                      key={f.value}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      onPress={() => setFilter(f.value)}
+                      android_ripple={
+                        Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                      }
+                      className={cn(
+                        'min-h-12 items-center justify-center rounded-lg border px-3.5',
+                        selected ? 'border-primary bg-primary' : 'border-input bg-card'
+                      )}
                     >
-                      {f.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                      <Text
+                        variant="label"
+                        className={selected ? 'text-primary-foreground' : 'text-foreground'}
+                      >
+                        {f.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel="Expense filter"
+                className="flex-row items-stretch rounded-xl border border-border bg-card p-1"
+              >
+                {FILTERS.map((f, idx) => {
+                  const selected = filter === f.value;
+                  const nextSelected = FILTERS[idx + 1]?.value === filter;
+                  const showDivider = idx < FILTERS.length - 1 && !selected && !nextSelected;
+                  return (
+                    <View key={f.value} className="flex-1 flex-row items-stretch">
+                      <Pressable
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        onPress={() => setFilter(f.value)}
+                        android_ripple={
+                          Platform.OS === 'android' ? { color: colors.secondary } : undefined
+                        }
+                        className={cn(
+                          'min-h-12 flex-1 items-center justify-center rounded-lg px-1 py-1.5',
+                          selected ? 'bg-primary' : 'bg-transparent'
+                        )}
+                      >
+                        <Text
+                          className={cn(
+                            'text-center text-xs leading-4 font-semibold',
+                            selected ? 'text-primary-foreground' : 'text-foreground'
+                          )}
+                        >
+                          {f.label}
+                        </Text>
+                      </Pressable>
+                      {showDivider ? <View className="my-2 w-px bg-border" /> : null}
+                    </View>
+                  );
+                })}
+              </View>
+            )}
 
             {isEnded ? (
               <StatusBanner
