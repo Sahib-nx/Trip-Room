@@ -3,6 +3,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AlpineBackground } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -32,7 +33,7 @@ const TABS: readonly { key: TripTab; label: string }[] = [
 export default function TripDetailScreen() {
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
   const { userId, isInitializing } = useAuth();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const network = useNetworkStatus();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -91,12 +92,18 @@ export default function TripDetailScreen() {
   }
 
   return (
+    <AlpineBackground>
     <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       edges={['top', 'left', 'right']}
     >
       {/* Trip header: name + dates wrap on the left; Members stays pinned top-right on phones & tablets */}
-      <View className="flex-row items-start gap-2 border-b border-border bg-background px-4 py-3">
+      <View
+        className={cn(
+          'flex-row items-start gap-2 px-4 py-3',
+          !isDark && 'border-b border-border bg-background'
+        )}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to Trips"
@@ -130,7 +137,15 @@ export default function TripDetailScreen() {
       </View>
 
       {/* Strictly 3 tabs: Checklist, Expenses, Balances */}
-      <View accessibilityRole="tablist" className="flex-row border-b border-border bg-card">
+      <View
+        accessibilityRole="tablist"
+        className={cn(
+          'flex-row',
+          isDark
+            ? 'mx-4 mb-2 rounded-full border border-border bg-card/80 p-1'
+            : 'border-b border-border bg-card'
+        )}
+      >
         {TABS.map((tab) => {
           const selected = activeTab === tab.key;
           return (
@@ -143,13 +158,21 @@ export default function TripDetailScreen() {
               android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
               style={({ pressed }) => [pressed && { opacity: 0.8 }]}
               className={cn(
-                'min-h-12 flex-1 items-center justify-center border-b-2 px-2',
-                selected ? 'border-primary' : 'border-transparent'
+                'min-h-12 flex-1 items-center justify-center px-2',
+                isDark
+                  ? cn('rounded-full', selected ? 'bg-primary' : 'bg-transparent')
+                  : cn('border-b-2', selected ? 'border-primary' : 'border-transparent')
               )}
             >
               <Text
                 variant="label"
-                className={selected ? 'text-primary' : 'text-muted-foreground'}
+                className={
+                  selected
+                    ? isDark
+                      ? 'font-bold text-primary-foreground'
+                      : 'text-primary'
+                    : 'text-muted-foreground'
+                }
               >
                 {tab.label}
               </Text>
@@ -241,7 +264,7 @@ export default function TripDetailScreen() {
         />
       ) : (
         <ScrollView
-          className="flex-1 bg-background"
+          className="flex-1 bg-transparent"
           contentContainerClassName="mx-auto w-full max-w-xl px-4 py-5 gap-4 pb-28"
         >
           {network.isOffline ? (
@@ -264,8 +287,11 @@ export default function TripDetailScreen() {
       {/* One clearly labelled + Add button (hidden when trip has ended) */}
       {trip && !isEnded ? (
         <View
-          style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-          className="border-t border-border bg-card px-4 pt-3"
+          style={{
+            paddingBottom: Math.max(insets.bottom, 12),
+            backgroundColor: isDark ? 'rgba(6, 18, 21, 0.86)' : colors.card,
+          }}
+          className="border-t border-border px-4 pt-3"
         >
           <Button
             label={activeTab === 'checklist' ? '+ Add item' : '+ Add'}
@@ -340,5 +366,6 @@ export default function TripDetailScreen() {
         onRetry={(entryId) => void retryFailedEntry(entryId)}
       />
     </SafeAreaView>
+    </AlpineBackground>
   );
 }

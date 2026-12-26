@@ -551,7 +551,7 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
   return (
     <View className="flex-1">
       <ScrollView
-        className="flex-1 bg-background"
+        className="flex-1 bg-transparent"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingTop: 16,
@@ -693,7 +693,8 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
               return (
                 <Card
                   key={`${transfer.fromUserId}->${transfer.toUserId}`}
-                  className={iPay ? 'border-owed' : 'border-primary'}
+                  variant={iPay ? 'default' : 'emerald'}
+                  className={iPay ? 'border-owed' : undefined}
                 >
                   <CardContent className="gap-3">
                     <View className="gap-1">

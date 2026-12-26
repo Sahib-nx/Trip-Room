@@ -4,20 +4,19 @@ import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppLogo } from '@/components/AppLogo';
+import { AlpineBackground } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { signInWithGoogle } from '@/features/auth/googleAuth';
-import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { googleAuthEnv, supabaseEnv } from '@/lib/env';
 import { normalizeError } from '@/lib/errors';
 
 export default function SignInScreen() {
   const { session, isInitializing } = useAuth();
-  const { colors } = useAppTheme();
   const network = useNetworkStatus();
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -45,12 +44,13 @@ export default function SignInScreen() {
   }
 
   return (
+    <AlpineBackground>
     <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       edges={['top', 'bottom', 'left', 'right']}
     >
       <ScrollView
-        className="flex-1 bg-background"
+        className="flex-1 bg-transparent"
         contentContainerClassName="mx-auto flex-grow w-full max-w-md justify-center px-4 py-8 gap-6"
       >
         <View className="items-center gap-2">
@@ -122,5 +122,6 @@ export default function SignInScreen() {
         </Card>
       </ScrollView>
     </SafeAreaView>
+    </AlpineBackground>
   );
 }

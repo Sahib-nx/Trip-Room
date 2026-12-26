@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppLogo } from '@/components/AppLogo';
+import { AlpineBackground } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -240,8 +241,9 @@ export default function ProfileScreen() {
   }
 
   return (
+    <AlpineBackground>
     <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       edges={['bottom', 'left', 'right']}
     >
       <KeyboardAvoidingView
@@ -249,7 +251,7 @@ export default function ProfileScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          className="flex-1 bg-background"
+          className="flex-1 bg-transparent"
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="mx-auto w-full max-w-md px-4 py-5 gap-5"
         >
@@ -486,5 +488,6 @@ export default function ProfileScreen() {
         </View>
       </Modal>
     </SafeAreaView>
+    </AlpineBackground>
   );
 }

@@ -1,21 +1,63 @@
-import { View, type ViewProps } from 'react-native';
+import { StyleSheet, View, type ViewProps } from 'react-native';
 
+import { GlassSpecularEdge, type GlassCardVariant } from '@/components/GlassComponents';
+import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
+import { alpineColors, alpineRadius } from '@/theme/alpineTheme';
 
 export interface CardProps extends ViewProps {
   className?: string;
+  variant?: GlassCardVariant;
 }
 
 /**
- * Field Ledger surface card: flat, crisp hairline border, zero shadow noise.
- * Reserve cards for grouped summaries; individual list rows use 1px dividers.
+ * Shared Card surface:
+ * - Light mode: Field Ledger flat warm-white surface with hairline border.
+ * - Dark mode: Alpine frosted glass surface (translucent teal-slate, 1px border,
+ *   crisp 1px top specular highlight, zero GPU BlurView lag).
  */
-export function Card({ className, ...props }: CardProps) {
+export function Card({ className, variant = 'default', style, children, ...props }: CardProps) {
+  const { isDark } = useAppTheme();
+
+  if (!isDark) {
+    return (
+      <View
+        className={cn(
+          'rounded-xl border bg-card p-4',
+          variant === 'emerald' ? 'border-primary' : 'border-border',
+          className
+        )}
+        style={style}
+        {...props}
+      >
+        {children}
+      </View>
+    );
+  }
+
+  const backgroundColor =
+    variant === 'emerald'
+      ? alpineColors.glassSurfaceEmerald
+      : variant === 'aurora'
+        ? alpineColors.glassSurfaceAurora
+        : alpineColors.glassSurface;
+
+  const borderColor =
+    variant === 'emerald'
+      ? alpineColors.glassBorderEmerald
+      : variant === 'aurora'
+        ? alpineColors.glassBorderAurora
+        : alpineColors.glassBorder;
+
   return (
     <View
-      className={cn('rounded-xl border border-border bg-card p-4', className)}
+      className={cn('p-4', className)}
+      style={[styles.darkCard, { backgroundColor, borderColor }, style]}
       {...props}
-    />
+    >
+      <GlassSpecularEdge variant={variant} />
+      {children}
+    </View>
   );
 }
 
@@ -30,3 +72,11 @@ export function CardContent({ className, ...props }: CardProps) {
 export function CardDivider({ className, ...props }: CardProps) {
   return <View className={cn('my-3 h-px bg-border', className)} {...props} />;
 }
+
+const styles = StyleSheet.create({
+  darkCard: {
+    borderRadius: alpineRadius.card,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+});

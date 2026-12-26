@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppLogo } from '@/components/AppLogo';
+import { AlpineBackground } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -26,13 +27,11 @@ import {
   validateUsername,
 } from '@/features/auth/validation';
 import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
-import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { normalizeError } from '@/lib/errors';
 
 export default function OnboardingScreen() {
   const { user, userId, isInitializing, signOut } = useAuth();
-  const { colors } = useAppTheme();
   const network = useNetworkStatus();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -145,8 +144,9 @@ export default function OnboardingScreen() {
   }
 
   return (
+    <AlpineBackground>
     <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       edges={['top', 'bottom', 'left', 'right']}
     >
       <KeyboardAvoidingView
@@ -154,7 +154,7 @@ export default function OnboardingScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          className="flex-1 bg-background"
+          className="flex-1 bg-transparent"
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="mx-auto w-full max-w-md px-4 py-6 gap-5"
         >
@@ -266,5 +266,6 @@ export default function OnboardingScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </AlpineBackground>
   );
 }

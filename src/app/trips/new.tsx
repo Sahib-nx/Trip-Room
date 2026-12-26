@@ -4,6 +4,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AlpineBackground } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -92,8 +93,9 @@ export default function NewTripScreen() {
   }
 
   return (
+    <AlpineBackground>
     <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       edges={['bottom', 'left', 'right']}
     >
       <KeyboardAvoidingView
@@ -101,7 +103,7 @@ export default function NewTripScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          className="flex-1 bg-background"
+          className="flex-1 bg-transparent"
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="mx-auto w-full max-w-md px-4 py-5 gap-5"
         >
@@ -215,5 +217,6 @@ export default function NewTripScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </AlpineBackground>
   );
 }

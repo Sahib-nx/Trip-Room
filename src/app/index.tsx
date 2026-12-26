@@ -6,6 +6,7 @@ import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-nativ
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppLogo } from '@/components/AppLogo';
+import { AlpineBackground, GlassCard } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -42,7 +43,7 @@ import { normalizeError } from '@/lib/errors';
  */
 export default function TripsHomeScreen() {
   const { userId, isInitializing, isSupabaseConfigured, signOut } = useAuth();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const network = useNetworkStatus();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -147,6 +148,50 @@ export default function TripsHomeScreen() {
   }
 
   function renderTripRow({ item }: { item: MyTripListItem }) {
+    const content = (
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <View className="flex-1 min-w-44 gap-0.5">
+          <Text variant="heading">
+            {item.name}
+          </Text>
+          <Text variant="muted">
+            {formatTripType(item.trip_type)} · {formatDateRange(item.start_date, item.end_date)}
+          </Text>
+        </View>
+        <View className="flex-row items-center gap-1.5">
+          {item.ended_at ? (
+            <View className="rounded-md border border-border bg-background/60 px-2 py-1">
+              <Text variant="mono" className="text-muted-foreground">
+                ENDED
+              </Text>
+            </View>
+          ) : null}
+          {item.myRole === 'admin' ? (
+            <View className="rounded-md bg-secondary px-2.5 py-1">
+              <Text variant="mono" className="text-secondary-foreground">
+                ADMIN
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    );
+
+    if (isDark) {
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${item.name}, ${formatTripType(item.trip_type)}, ${formatDateRange(item.start_date, item.end_date)}`}
+          onPress={() => router.push({ pathname: '/trip/[tripId]', params: { tripId: item.id } })}
+          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+          style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+          className="mb-2.5"
+        >
+          <GlassCard>{content}</GlassCard>
+        </Pressable>
+      );
+    }
+
     return (
       <Pressable
         accessibilityRole="button"
@@ -156,46 +201,22 @@ export default function TripsHomeScreen() {
         style={({ pressed }) => [pressed && { opacity: 0.85 }]}
         className="border-b border-border bg-card px-4 py-4"
       >
-        <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-          <View className="flex-1 min-w-44 gap-0.5">
-            <Text variant="heading">
-              {item.name}
-            </Text>
-            <Text variant="muted">
-              {formatTripType(item.trip_type)} · {formatDateRange(item.start_date, item.end_date)}
-            </Text>
-          </View>
-          <View className="flex-row items-center gap-1.5">
-            {item.ended_at ? (
-              <View className="rounded-md border border-border bg-background px-2 py-1">
-                <Text variant="mono" className="text-muted-foreground">
-                  ENDED
-                </Text>
-              </View>
-            ) : null}
-            {item.myRole === 'admin' ? (
-              <View className="rounded-md bg-secondary px-2.5 py-1">
-                <Text variant="mono" className="text-secondary-foreground">
-                  ADMIN
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
+        {content}
       </Pressable>
     );
   }
 
   return (
-    <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      edges={['top', 'bottom', 'left', 'right']}
-    >
-      <FlatList
-        data={profile ? trips : []}
-        keyExtractor={(item) => item.id}
-        renderItem={renderTripRow}
-        className="flex-1 bg-background"
+    <AlpineBackground>
+      <SafeAreaView
+        style={{ flex: 1, backgroundColor: 'transparent' }}
+        edges={['top', 'bottom', 'left', 'right']}
+      >
+        <FlatList
+          data={profile ? trips : []}
+          keyExtractor={(item) => item.id}
+          renderItem={renderTripRow}
+          className="flex-1 bg-transparent"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingTop: 16,
@@ -415,6 +436,7 @@ export default function TripsHomeScreen() {
           router.push({ pathname: '/trip/[tripId]', params: { tripId } });
         }}
       />
-    </SafeAreaView>
+      </SafeAreaView>
+    </AlpineBackground>
   );
 }

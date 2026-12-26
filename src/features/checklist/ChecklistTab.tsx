@@ -294,7 +294,7 @@ export function ChecklistTab({
         data={visibleItems}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        className="flex-1 bg-background"
+        className="flex-1 bg-transparent"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingTop: 16,

@@ -30,6 +30,7 @@ import { formatIsoDate } from '@/features/trips/validation';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
+import { alpineColors } from '@/theme/alpineTheme';
 import type { KittyContributionRow, TripSplitStyle } from '@/types/database';
 import {
   expenseQueryKeys,
@@ -87,7 +88,7 @@ export function ExpensesTab({
   onCloseAddKitty,
   onOpenAddExpense,
 }: ExpensesTabProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { width, fontScale } = useWindowDimensions();
   const useStackedSummary = fontScale >= 1.25 || width < 340;
   const queryClient = useQueryClient();
@@ -283,8 +284,20 @@ export function ExpensesTab({
           android_ripple={
             !isEnded && Platform.OS === 'android' ? { color: colors.secondary } : undefined
           }
-          style={({ pressed }) => [pressed && !isEnded && { opacity: 0.85 }]}
-          className="border-b border-border bg-card px-4 py-3.5"
+          style={({ pressed }) => [
+            isDark && {
+              backgroundColor: alpineColors.glassSurface,
+              borderColor: alpineColors.glassBorder,
+              borderWidth: 1,
+              borderRadius: 16,
+              marginBottom: 8,
+            },
+            pressed && !isEnded && { opacity: 0.85 },
+          ]}
+          className={cn(
+            'px-4 py-3.5',
+            !isDark && 'border-b border-border bg-card'
+          )}
         >
           <View className="flex-row flex-wrap items-start justify-between gap-x-3 gap-y-1">
             <View className="flex-1 min-w-36 gap-0.5">
@@ -354,8 +367,20 @@ export function ExpensesTab({
         android_ripple={
           !isEnded && Platform.OS === 'android' ? { color: colors.secondary } : undefined
         }
-        style={({ pressed }) => [pressed && !isEnded && { opacity: 0.85 }]}
-        className="border-b border-border bg-card px-4 py-3.5"
+        style={({ pressed }) => [
+          isDark && {
+            backgroundColor: alpineColors.glassSurface,
+            borderColor: alpineColors.glassBorder,
+            borderWidth: 1,
+            borderRadius: 16,
+            marginBottom: 8,
+          },
+          pressed && !isEnded && { opacity: 0.85 },
+        ]}
+        className={cn(
+          'px-4 py-3.5',
+          !isDark && 'border-b border-border bg-card'
+        )}
       >
         <View className="flex-row items-start justify-between gap-3">
           <View className="flex-1 gap-0.5">
@@ -410,7 +435,7 @@ export function ExpensesTab({
         data={ledgerEntries}
         keyExtractor={(entry) => `${entry.kind}:${entry.item.id}`}
         renderItem={renderEntry}
-        className="flex-1 bg-background"
+        className="flex-1 bg-transparent"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingTop: 16,

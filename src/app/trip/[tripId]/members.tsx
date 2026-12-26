@@ -15,6 +15,7 @@ import {
 import QRCode from 'react-native-qrcode-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AlpineBackground } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
@@ -400,8 +401,9 @@ export default function TripMembersScreen() {
   const isLinkExpired = inviteLink ? new Date(inviteLink.expires_at).getTime() <= nowMs : false;
 
   return (
+    <AlpineBackground>
     <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       edges={['bottom', 'left', 'right']}
     >
       <KeyboardAvoidingView
@@ -409,7 +411,7 @@ export default function TripMembersScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          className="flex-1 bg-background"
+          className="flex-1 bg-transparent"
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="mx-auto w-full max-w-xl px-4 py-5 gap-5"
         >
@@ -817,5 +819,6 @@ export default function TripMembersScreen() {
       </Modal>
 
     </SafeAreaView>
+    </AlpineBackground>
   );
 }

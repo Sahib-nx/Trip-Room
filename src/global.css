@@ -31,25 +31,25 @@
     }
 
     @variant dark {
-      --color-background: #121614;
-      --color-foreground: #F0EFEA;
-      --color-card: #1B211E;
-      --color-card-foreground: #F0EFEA;
-      --color-primary: #4FA879;
-      --color-primary-foreground: #0E1B14;
-      --color-secondary: #252D29;
-      --color-secondary-foreground: #F0EFEA;
-      --color-muted: #1F2622;
-      --color-muted-foreground: #A6B0AA;
-      --color-owed: #F5934D;
-      --color-owed-foreground: #1F1208;
-      --color-destructive: #F06A5E;
-      --color-destructive-foreground: #1F0C0A;
-      --color-border: #2F3934;
-      --color-input: #66756D;
-      --color-disabled: #252D29;
-      --color-disabled-foreground: #8A948E;
-      --color-ring: #4FA879;
+      --color-background: #040B0D;
+      --color-foreground: #F4F7F6;
+      --color-card: #0F1D20;
+      --color-card-foreground: #F4F7F6;
+      --color-primary: #34D399;
+      --color-primary-foreground: #04221B;
+      --color-secondary: #13282C;
+      --color-secondary-foreground: #E8F0EE;
+      --color-muted: #102226;
+      --color-muted-foreground: #A8BAC4;
+      --color-owed: #FBBF24;
+      --color-owed-foreground: #1F1402;
+      --color-destructive: #F87171;
+      --color-destructive-foreground: #220606;
+      --color-border: #263B40;
+      --color-input: #5F7D85;
+      --color-disabled: #162629;
+      --color-disabled-foreground: #849BA3;
+      --color-ring: #34D399;
     }
   }
 }

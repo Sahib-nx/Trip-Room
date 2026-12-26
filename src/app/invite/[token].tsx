@@ -5,6 +5,7 @@ import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppLogo } from '@/components/AppLogo';
+import { AlpineBackground } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -22,7 +23,6 @@ import {
   type InvitePreviewResult,
 } from '@/features/trips/tripsApi';
 import { formatDateRange, formatTripType } from '@/features/trips/validation';
-import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { normalizeError } from '@/lib/errors';
 
@@ -30,7 +30,6 @@ export default function InviteByTokenScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const { userId, isInitializing } = useAuth();
   const profileQuery = useMyProfile(userId);
-  const { colors } = useAppTheme();
   const network = useNetworkStatus();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -108,12 +107,13 @@ export default function InviteByTokenScreen() {
   }
 
   return (
+    <AlpineBackground>
     <SafeAreaView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       edges={['bottom', 'left', 'right']}
     >
       <ScrollView
-        className="flex-1 bg-background"
+        className="flex-1 bg-transparent"
         contentContainerClassName="mx-auto w-full max-w-md px-4 py-6 gap-5"
       >
         <View className="flex-row items-center gap-3">
@@ -204,5 +204,6 @@ export default function InviteByTokenScreen() {
         ) : null}
       </ScrollView>
     </SafeAreaView>
+    </AlpineBackground>
   );
 }

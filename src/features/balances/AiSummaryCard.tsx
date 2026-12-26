@@ -11,11 +11,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { GlassSpecularEdge } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
+import { alpineColors } from '@/theme/alpineTheme';
 import type { StructuredTripSummary } from './summaryModel';
 
 export interface AiSummaryCardProps {
@@ -158,8 +160,15 @@ export function AiSummaryCard({
         </Animated.View>
       </Animated.View>
 
-      {/* Inner solid Field Ledger surface so contrast stays AA/AAA in light & dark mode */}
-      <View className="gap-3.5 rounded-[14px] bg-card p-4">
+      {/* Inner solid Field Ledger surface in light; aurora glass surface in dark mode */}
+      <View
+        style={isDark ? { backgroundColor: alpineColors.glassSurfaceAurora } : undefined}
+        className={cn(
+          'gap-3.5 rounded-[14px] p-4',
+          !isDark && 'bg-card'
+        )}
+      >
+        {isDark ? <GlassSpecularEdge variant="aurora" /> : null}
         <View className="flex-row flex-wrap items-center justify-between gap-2">
           <Text variant="heading">Trip summary</Text>
           <Button
