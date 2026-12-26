@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -9,10 +9,10 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { SparklesIcon } from '@/components/AlpineIcons';
-import { GlassSheenFill, GlassSpecularEdge } from '@/components/GlassComponents';
+import { GlassSurface, innerGlassStyle } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
@@ -31,11 +31,12 @@ export interface AiSummaryCardProps {
 
 /**
  * Redesigned AI summary card:
- * - While generating: soft rotating gradient glow (blue -> purple -> pink -> orange)
- *   powered by installed Reanimated + react-native-svg (zero new native libraries!)
- *   plus shimmer placeholder lines.
- * - When done: animation stops completely, glow settles, and content fades in cleanly.
- * - Respects reduced motion and keeps crisp AA/AAA contrast in light and dark modes.
+ * - Dark mode base: exact same unified milky frosted `<GlassSurface>` (real `expo-blur`
+ *   BlurView + cool-slate milky tint + crisp rgba(255,255,255,0.22) rim). Zero heavy purple wash!
+ * - Continuously gliding inner aurora glow (emerald #34D399 -> cyan #38BDF8 -> violet #818CF8
+ *   at low opacity 0.28–0.35 fading to transparent), covering ~25–35% of the card and orbiting
+ *   smoothly inside `overflow: 'hidden'` on BOTH the idle card and the generated summary result box.
+ * - Respects reduced motion; keeps crisp Trail Light card untouched.
  */
 export function AiSummaryCard({
   summary,
@@ -49,30 +50,36 @@ export function AiSummaryCard({
   const reducedMotion = useReducedMotion();
 
   const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
-  const [ringSize, setRingSize] = useState({ width: 320, height: 220 });
+  const [cardSize, setCardSize] = useState({ width: 340, height: 100 });
 
-  const rotation = useSharedValue(0);
-  const glowOpacity = useSharedValue(0);
+  const orbitProgress = useSharedValue(0);
   const shimmerPulse = useSharedValue(0.45);
   const contentOpacity = useSharedValue(summary ? 1 : 0);
 
+  // Continuous gentle orbital aurora glide (idle AND generated summary result box)
+  useEffect(() => {
+    if (!isDark) return;
+    if (reducedMotion) {
+      cancelAnimation(orbitProgress);
+      orbitProgress.value = 0.15;
+      return;
+    }
+    orbitProgress.value = 0;
+    orbitProgress.value = withRepeat(
+      withTiming(1, { duration: isLoading ? 3200 : 7200, easing: Easing.linear }),
+      -1,
+      false
+    );
+    return () => cancelAnimation(orbitProgress);
+  }, [isDark, isLoading, reducedMotion, orbitProgress]);
+
   useEffect(() => {
     if (isLoading) {
-      glowOpacity.value = withTiming(1, { duration: 240 });
       contentOpacity.value = withTiming(0.2, { duration: 160 });
-
       if (reducedMotion) {
-        cancelAnimation(rotation);
         cancelAnimation(shimmerPulse);
-        rotation.value = 0;
         shimmerPulse.value = 0.65;
       } else {
-        rotation.value = 0;
-        rotation.value = withRepeat(
-          withTiming(360, { duration: 2800, easing: Easing.linear }),
-          -1,
-          false
-        );
         shimmerPulse.value = 0.35;
         shimmerPulse.value = withRepeat(
           withTiming(0.95, { duration: 850, easing: Easing.inOut(Easing.ease) }),
@@ -81,25 +88,28 @@ export function AiSummaryCard({
         );
       }
     } else {
-      cancelAnimation(rotation);
       cancelAnimation(shimmerPulse);
-      glowOpacity.value = withTiming(0, { duration: 480 });
       contentOpacity.value = withTiming(summary ? 1 : 0, { duration: reducedMotion ? 0 : 320 });
     }
 
     return () => {
-      cancelAnimation(rotation);
       cancelAnimation(shimmerPulse);
     };
-  }, [isLoading, reducedMotion, summary, rotation, glowOpacity, shimmerPulse, contentOpacity]);
+  }, [isLoading, reducedMotion, summary, shimmerPulse, contentOpacity]);
 
-  const glowWrapStyle = useAnimatedStyle(() => ({
-    opacity: glowOpacity.value,
-  }));
+  const orbSize = Math.max(120, Math.round(Math.min(cardSize.width * 0.62, 220)));
+  const orbitRadiusX = Math.max(24, cardSize.width * 0.34);
+  const orbitRadiusY = Math.max(12, cardSize.height * 0.28);
 
-  const spinnerStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotation.value}deg` }],
-  }));
+  const auroraOrbStyle = useAnimatedStyle(() => {
+    const angle = orbitProgress.value * Math.PI * 2;
+    return {
+      transform: [
+        { translateX: Math.cos(angle) * orbitRadiusX },
+        { translateY: Math.sin(angle) * orbitRadiusY },
+      ],
+    };
+  });
 
   const shimmerStyle = useAnimatedStyle(() => ({
     opacity: shimmerPulse.value,
@@ -109,8 +119,6 @@ export function AiSummaryCard({
     opacity: contentOpacity.value,
   }));
 
-  const gradientSpan = Math.ceil(Math.hypot(ringSize.width, ringSize.height)) + 40;
-
   function toggleCard(userId: string, defaultExpanded: boolean) {
     setExpandedOverrides((prev) => {
       const current = prev[userId] ?? defaultExpanded;
@@ -119,90 +127,55 @@ export function AiSummaryCard({
   }
 
   return (
-    <View
+    <GlassSurface
+      variant="aurora"
+      borderRadius={20}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         if (width > 0 && height > 0) {
-          setRingSize((prev) =>
+          setCardSize((prev) =>
             Math.abs(prev.width - width) > 8 || Math.abs(prev.height - height) > 8
               ? { width, height }
               : prev
           );
         }
       }}
-      className="relative overflow-hidden rounded-2xl p-[1.5px]"
+      className={cn(
+        'gap-3.5 p-4',
+        !isDark && 'rounded-2xl border border-border bg-card'
+      )}
     >
-      {/* Static glowing violet-to-emerald border in dark mode (when idle) */}
-      {isDark && !isLoading ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <Defs>
-              <LinearGradient id="triproomAuroraBorder" x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor="#A5B4FC" stopOpacity="0.92" />
-                <Stop offset="48%" stopColor="#818CF8" stopOpacity="0.62" />
-                <Stop offset="100%" stopColor="#34D399" stopOpacity="0.88" />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100" height="100" fill="url(#triproomAuroraBorder)" />
-          </Svg>
+      {/* Continuously gliding inner aurora glow (~25–35% of card, emerald -> cyan -> violet) */}
+      {isDark ? (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.center]}
+        >
+          <Animated.View
+            style={[
+              {
+                width: orbSize,
+                height: orbSize,
+              },
+              auroraOrbStyle,
+            ]}
+          >
+            <Svg width={orbSize} height={orbSize} viewBox="0 0 100 100">
+              <Defs>
+                <RadialGradient id="triproomOrbitAurora" cx="50%" cy="50%" rx="50%" ry="50%">
+                  <Stop offset="0%" stopColor="#34D399" stopOpacity={isLoading ? '0.45' : '0.35'} />
+                  <Stop offset="42%" stopColor="#38BDF8" stopOpacity={isLoading ? '0.36' : '0.28'} />
+                  <Stop offset="74%" stopColor="#818CF8" stopOpacity={isLoading ? '0.22' : '0.16'} />
+                  <Stop offset="100%" stopColor="#818CF8" stopOpacity="0" />
+                </RadialGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100" height="100" fill="url(#triproomOrbitAurora)" />
+            </Svg>
+          </Animated.View>
         </View>
-      ) : !isDark && !isLoading ? (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.border }]} />
       ) : null}
 
-      {/* Animated rotating glow (blue, purple, pink, orange) — active ONLY while generating */}
-      <Animated.View
-        pointerEvents="none"
-        style={[StyleSheet.absoluteFill, glowWrapStyle, styles.center]}
-      >
-        <Animated.View
-          style={[
-            {
-              width: gradientSpan,
-              height: gradientSpan,
-            },
-            spinnerStyle,
-          ]}
-        >
-          <Svg width={gradientSpan} height={gradientSpan}>
-            <Defs>
-              <LinearGradient id="triproomGlow" x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor="#3B82F6" stopOpacity={isDark ? 0.95 : 0.85} />
-                <Stop offset="33%" stopColor="#8B5CF6" stopOpacity={isDark ? 0.95 : 0.85} />
-                <Stop offset="66%" stopColor="#EC4899" stopOpacity={isDark ? 0.95 : 0.85} />
-                <Stop offset="100%" stopColor="#F97316" stopOpacity={isDark ? 0.95 : 0.85} />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width={gradientSpan} height={gradientSpan} fill="url(#triproomGlow)" />
-          </Svg>
-        </Animated.View>
-      </Animated.View>
-
-      {/* Inner translucent iridescent frosted glass in dark mode; solid card in light mode */}
-      <View
-        className={cn(
-          'overflow-hidden gap-3.5 rounded-[14.5px] p-4',
-          !isDark && 'bg-card'
-        )}
-        style={
-          isDark
-            ? [
-                { backgroundColor: 'rgba(99, 102, 241, 0.16)' },
-                Platform.OS === 'web' &&
-                  ({
-                    backdropFilter: 'blur(16px)',
-                    WebkitBackdropFilter: 'blur(16px)',
-                  } as unknown as ViewStyle),
-              ]
-            : undefined
-        }
-      >
-        {isDark ? (
-          <>
-            <GlassSheenFill variant="aurora" />
-            <GlassSpecularEdge variant="aurora" />
-          </>
-        ) : null}
+      <View style={{ position: 'relative', zIndex: 1 }} className="gap-3.5">
         <View className="flex-row items-center justify-between gap-2.5">
           <View className="min-w-0 flex-1 gap-0.5">
             <Text variant="heading">Trip summary</Text>
@@ -223,14 +196,11 @@ export function AiSummaryCard({
                 Platform.OS === 'android' ? { color: colors.secondary } : undefined
               }
               style={({ pressed }) => [
-                {
-                  borderColor: 'rgba(255, 255, 255, 0.34)',
-                  backgroundColor: 'rgba(255, 255, 255, 0.12)',
-                },
+                innerGlassStyle,
                 (isOffline || isLoading) && { opacity: 0.55 },
                 pressed && !isOffline && !isLoading && { opacity: 0.85 },
               ]}
-              className="min-h-12 shrink-0 flex-row items-center gap-1.5 rounded-full border px-3.5 py-2"
+              className="min-h-12 shrink-0 flex-row items-center gap-1.5 rounded-full px-3.5 py-2"
             >
               <SparklesIcon size={14} color={colors.primary} />
               <Text className="text-[13px] leading-4 font-semibold text-foreground">
@@ -263,18 +233,24 @@ export function AiSummaryCard({
           <Animated.View
             accessibilityLabel="Generating trip summary"
             style={shimmerStyle}
-            className="gap-2.5 border-t border-border pt-3"
+            className="gap-2.5 border-t border-white/15 pt-3"
           >
-            <View className="h-4 w-36 rounded-md bg-muted" />
-            <View className="h-5 w-4/5 rounded-md bg-muted" />
-            <View className="h-4 w-3/5 rounded-md bg-muted" />
-            <View className="mt-1 h-16 w-full rounded-xl bg-muted" />
-            <View className="h-4 w-2/3 rounded-md bg-muted" />
+            <View className="h-4 w-36 rounded-md bg-white/15" />
+            <View className="h-5 w-4/5 rounded-md bg-white/15" />
+            <View className="h-4 w-3/5 rounded-md bg-white/15" />
+            <View className="mt-1 h-16 w-full rounded-xl bg-white/15" />
+            <View className="h-4 w-2/3 rounded-md bg-white/15" />
           </Animated.View>
         ) : null}
 
         {summary && !isLoading ? (
-          <Animated.View style={contentFadeStyle} className="gap-4 border-t border-border pt-3">
+          <Animated.View
+            style={contentFadeStyle}
+            className={cn(
+              'gap-4 border-t pt-3',
+              isDark ? 'border-white/15' : 'border-border'
+            )}
+          >
             {isOutdated ? (
               <StatusBanner
                 tone="owed"
@@ -312,7 +288,10 @@ export function AiSummaryCard({
             </View>
 
             {/* 2. How we got this */}
-            <View className="gap-1.5 rounded-xl bg-muted p-3">
+            <View
+              style={isDark ? innerGlassStyle : undefined}
+              className={cn('gap-1.5 rounded-xl p-3', !isDark && 'bg-muted')}
+            >
               <Text variant="label" className="text-foreground">
                 How we got this
               </Text>
@@ -350,7 +329,11 @@ export function AiSummaryCard({
                 return (
                   <View
                     key={card.userId}
-                    className="overflow-hidden rounded-xl border border-border bg-background"
+                    style={isDark ? innerGlassStyle : undefined}
+                    className={cn(
+                      'overflow-hidden rounded-xl',
+                      !isDark && 'border border-border bg-background'
+                    )}
                   >
                     <Pressable
                       accessibilityRole="button"
@@ -380,7 +363,12 @@ export function AiSummaryCard({
                     </Pressable>
 
                     {isExpanded && card.lineItems.length > 0 ? (
-                      <View className="gap-1 border-t border-border bg-card px-3.5 py-2.5">
+                      <View
+                        className={cn(
+                          'gap-1 border-t px-3.5 py-2.5',
+                          isDark ? 'border-white/15 bg-white/5' : 'border-border bg-card'
+                        )}
+                      >
                         {card.lineItems.map((item, idx) => (
                           <View
                             key={`${item.label}:${idx}`}
@@ -429,7 +417,12 @@ export function AiSummaryCard({
             ) : null}
 
             {/* 6. Single warm closing sentence */}
-            <View className="gap-1 border-t border-border pt-3">
+            <View
+              className={cn(
+                'gap-1 border-t pt-3',
+                isDark ? 'border-white/15' : 'border-border'
+              )}
+            >
               <Text variant="default" className="italic text-foreground">
                 {summary.closingLine}
               </Text>
@@ -444,7 +437,7 @@ export function AiSummaryCard({
           </Animated.View>
         ) : null}
       </View>
-    </View>
+    </GlassSurface>
   );
 }
 

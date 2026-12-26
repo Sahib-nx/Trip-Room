@@ -1,5 +1,7 @@
-import React, { memo, useId } from 'react';
+import React, { createContext, memo, useContext } from 'react';
+import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
+import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
 import {
   Platform,
   Pressable,
@@ -93,114 +95,190 @@ export function AlpineBackground({ children, className, style, ...props }: Alpin
 export type GlassCardVariant = 'default' | 'emerald' | 'aurora';
 
 /**
- * Milky vertical frosted-glass sheen (top highlight -> deep translucent teal bottom).
- * Pure SVG gradient — 60fps with zero GPU BlurView cost.
+ * Reusable milky frosted glass background layers (real `expo-blur` BlurView +
+ * cool-slate milky tint gradient). Placed inside an `overflow: 'hidden'` container.
+ * Do NOT nest inside another `<GlassSurface>` (use `innerGlassStyle` for inner pills/buttons).
  */
-export const GlassSheenFill = memo(function GlassSheenFill({
+/**
+ * Tracks whether we are already inside a `<GlassSurface>` so nested elements
+ * (e.g. `Button variant="outline"` inside a `<Card>`) automatically downgrade to
+ * a lightweight frosted fill instead of nesting a second `BlurView`.
+ */
+const InsideGlassContext = createContext(false);
+
+export const GlassBlurFill = memo(function GlassBlurFill({
   variant = 'default',
 }: {
   variant?: GlassCardVariant;
 }) {
-  const uid = useId().replace(/:/g, '');
-  const gradId = `sheen-${uid}`;
+  const isNested = useContext(InsideGlassContext);
 
-  const topColor =
+  const colors =
     variant === 'emerald'
-      ? '#5EEAD4'
-      : variant === 'aurora'
-        ? '#818CF8'
-        : '#FFFFFF';
-  const topOpacity =
-    variant === 'emerald' ? '0.20' : variant === 'aurora' ? '0.18' : '0.20';
-  const midColor =
-    variant === 'emerald'
-      ? '#165C4C'
-      : variant === 'aurora'
-        ? '#312E81'
-        : '#9AD8CC';
-  const midOpacity =
-    variant === 'emerald' ? '0.38' : variant === 'aurora' ? '0.14' : '0.12';
-  const bottomColor =
-    variant === 'emerald'
-      ? '#0A2C26'
-      : variant === 'aurora'
-        ? '#101C2C'
-        : '#102C30';
-  const bottomOpacity =
-    variant === 'emerald' ? '0.42' : variant === 'aurora' ? '0.38' : '0.38';
+      ? (['rgba(52, 211, 153, 0.14)', 'rgba(16, 185, 129, 0.08)'] as const)
+      : ([
+          'rgba(210, 232, 240, 0.16)',
+          'rgba(110, 148, 160, 0.14)',
+          'rgba(38, 64, 74, 0.28)',
+        ] as const);
+
+  if (isNested) {
+    return (
+      <View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            backgroundColor:
+              variant === 'emerald'
+                ? 'rgba(52, 211, 153, 0.14)'
+                : 'rgba(255, 255, 255, 0.12)',
+          },
+        ]}
+      />
+    );
+  }
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor={topColor} stopOpacity={topOpacity} />
-            <Stop offset="48%" stopColor={midColor} stopOpacity={midOpacity} />
-            <Stop offset="100%" stopColor={bottomColor} stopOpacity={bottomOpacity} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#${gradId})`} />
-      </Svg>
+      <BlurView
+        intensity={28}
+        tint="dark"
+        experimentalBlurMethod="dimezisBlurView"
+        style={StyleSheet.absoluteFill}
+      />
+      <ExpoLinearGradient
+        colors={colors}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
     </View>
   );
 });
 
 /**
- * Crisp 1px top-edge specular sheen that gives dark-mode glass cards an authentic
- * frosted-edge highlight with zero GPU BlurView cost.
+ * Legacy alias kept cleanly wired to the new unified milky frosted gradient.
+ */
+export const GlassSheenFill = GlassBlurFill;
+
+/**
+ * Crisp 1px top-edge specular highlight kept minimal since borders handle the rim.
  */
 export const GlassSpecularEdge = memo(function GlassSpecularEdge({
   variant = 'default',
 }: {
   variant?: GlassCardVariant;
 }) {
-  const uid = useId().replace(/:/g, '');
-  const gradId = `spec-${uid}`;
-  const midColor =
-    variant === 'emerald'
-      ? '#5EEAD4'
-      : variant === 'aurora'
-        ? '#A5B4FC'
-        : '#FFFFFF';
-  const midOpacity = variant === 'default' ? '0.45' : '0.78';
-
   return (
-    <View pointerEvents="none" style={styles.specularTop}>
-      <Svg width="100%" height={1} viewBox="0 0 100 1" preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
-            <Stop offset="0%" stopColor={midColor} stopOpacity="0" />
-            <Stop offset="50%" stopColor={midColor} stopOpacity={midOpacity} />
-            <Stop offset="100%" stopColor={midColor} stopOpacity="0" />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="1" fill={`url(#${gradId})`} />
-      </Svg>
-    </View>
+    <View
+      pointerEvents="none"
+      style={[
+        styles.specularTop,
+        {
+          backgroundColor:
+            variant === 'emerald'
+              ? 'rgba(167, 243, 208, 0.42)'
+              : 'rgba(255, 255, 255, 0.28)',
+        },
+      ]}
+    />
   );
 });
 
 /**
- * Calm frosted jade-emerald button background with luminous mint rim & top gloss line.
- * Every stop passes >= 4.84:1 (WCAG AA) contrast against crisp white (#FFFFFF) text.
+ * Lightweight frosted fill style for elements INSIDE a `<GlassSurface>` (no nested BlurView!).
+ */
+export const innerGlassStyle: ViewStyle = {
+  backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  borderWidth: 1,
+  borderColor: 'rgba(255, 255, 255, 0.22)',
+  borderTopColor: 'rgba(255, 255, 255, 0.34)',
+};
+
+export interface GlassSurfaceProps extends ViewProps {
+  children: React.ReactNode;
+  variant?: GlassCardVariant;
+  borderRadius?: number;
+  className?: string;
+  style?: StyleProp<ViewStyle>;
+}
+
+/**
+ * ONE unified frosted glass container across the entire app (dark mode only;
+ * renders a plain View in light mode so Trail Light stays crisp & fast):
+ * - Real `expo-blur` BlurView (intensity 28, tint "dark", dimezisBlurView)
+ * - Web `backdropFilter: 'blur(20px) saturate(140%)'`
+ * - Milky frosted ice tint overlay (NO flat black, NO clear transparent box)
+ * - Specular glass border (0.18 sides/bottom, 0.32 top; emerald glow variant supported)
+ */
+export function GlassSurface({
+  children,
+  variant = 'default',
+  borderRadius = alpineRadius.card,
+  className,
+  style,
+  ...props
+}: GlassSurfaceProps) {
+  const { isDark } = useAppTheme();
+
+  if (!isDark) {
+    return (
+      <View className={className} style={style} {...props}>
+        {children}
+      </View>
+    );
+  }
+
+  const borderColor =
+    variant === 'emerald'
+      ? 'rgba(52, 211, 153, 0.48)'
+      : variant === 'aurora'
+        ? 'rgba(255, 255, 255, 0.22)'
+        : 'rgba(255, 255, 255, 0.18)';
+
+  const borderTopColor =
+    variant === 'emerald'
+      ? 'rgba(167, 243, 208, 0.65)'
+      : 'rgba(255, 255, 255, 0.32)';
+
+  return (
+    <View
+      style={[
+        {
+          borderRadius,
+          borderWidth: 1,
+          borderColor,
+          borderTopColor,
+          overflow: 'hidden',
+        },
+        Platform.OS === 'web' && (styles.webFrostedGlass as ViewStyle),
+        style,
+      ]}
+      className={className}
+      {...props}
+    >
+      <GlassBlurFill variant={variant} />
+      <InsideGlassContext.Provider value={true}>
+        {children}
+      </InsideGlassContext.Provider>
+    </View>
+  );
+}
+
+/**
+ * Glassmorphic mint-to-emerald button background powered by `expo-linear-gradient`.
+ * Colors: ['#4C9A82', '#5BB898', '#6BD3B0'], start (0,0) -> end (1,1).
  */
 export const AuroraEmeraldPillFill = memo(function AuroraEmeraldPillFill() {
-  const uid = useId().replace(/:/g, '');
-  const gradId = `aur-em-${uid}`;
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <Stop offset="0%" stopColor={alpineColors.emeraldLight} />
-            <Stop offset="50%" stopColor={alpineColors.emerald} />
-            <Stop offset="100%" stopColor={alpineColors.emeraldDark} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#${gradId})`} />
-      </Svg>
-      <View style={styles.emeraldGlossLine} />
-    </View>
+    <ExpoLinearGradient
+      pointerEvents="none"
+      colors={[alpineColors.emeraldLight, alpineColors.emerald, alpineColors.emeraldDark]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={StyleSheet.absoluteFill}
+    />
   );
 });
 
@@ -212,9 +290,9 @@ export interface GlassCardProps extends ViewProps {
 }
 
 /**
- * High-performance milky frosted glass surface card (60fps, zero BlurView):
+ * Unified milky frosted glass surface card:
  * - Light mode: crisp flat Field Ledger card (`bg-card border-border`).
- * - Dark mode: vertical milky frosted sheen + crisp 1px top specular border.
+ * - Dark mode: real `expo-blur` BlurView + milky ice tint + specular top border.
  */
 export function GlassCard({
   children,
@@ -241,35 +319,16 @@ export function GlassCard({
     );
   }
 
-  const borderColor =
-    variant === 'emerald'
-      ? alpineColors.glassBorderEmerald
-      : variant === 'aurora'
-        ? alpineColors.glassBorderAurora
-        : alpineColors.glassBorder;
-
-  const borderTopColor =
-    variant === 'emerald'
-      ? '#5EEAD4'
-      : variant === 'aurora'
-        ? '#A5B4FC'
-        : alpineColors.glassBorderTop;
-
   return (
-    <View
-      style={[
-        styles.darkGlassOuter,
-        Platform.OS === 'web' && (styles.webFrostedGlass as ViewStyle),
-        { borderColor, borderTopColor },
-        style,
-      ]}
+    <GlassSurface
+      variant={variant}
+      borderRadius={alpineRadius.card}
       className={cn('p-4', className)}
+      style={style}
       {...props}
     >
-      <GlassSheenFill variant={variant} />
-      <GlassSpecularEdge variant={variant} />
       {children}
-    </View>
+    </GlassSurface>
   );
 }
 
@@ -281,7 +340,7 @@ export interface EmeraldButtonProps extends Omit<PressableProps, 'children'> {
 }
 
 /**
- * Calm frosted jade-emerald pill primary CTA with crisp white text (WCAG AA verified).
+ * Glassmorphic mint-to-emerald pill primary CTA using `expo-linear-gradient`.
  */
 export function EmeraldButton({
   title,
@@ -314,8 +373,8 @@ export function EmeraldButton({
         <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
           {icon}
           <Text
-            style={{ color: alpineColors.textOnEmerald }}
-            className="text-base font-bold leading-5"
+            style={{ color: alpineColors.textOnEmerald, fontWeight: '600' }}
+            className="text-base leading-5"
           >
             {title}
           </Text>
@@ -401,8 +460,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   webFrostedGlass: {
-    backdropFilter: 'blur(16px)',
-    WebkitBackdropFilter: 'blur(16px)',
+    backdropFilter: 'blur(20px) saturate(140%)',
+    WebkitBackdropFilter: 'blur(20px) saturate(140%)',
   } as unknown as ViewStyle,
   specularTop: {
     position: 'absolute',
@@ -412,17 +471,19 @@ const styles = StyleSheet.create({
     height: 1,
   },
   emeraldShadowWrap: {
-    borderRadius: alpineRadius.pill,
-    shadowColor: alpineColors.emeraldShadow,
+    borderRadius: 999,
+    shadowColor: '#6BD3B0',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    elevation: 5,
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    elevation: 8,
   },
   emeraldPill: {
-    borderRadius: alpineRadius.pill,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: alpineColors.emeraldBorder,
+    borderColor: 'rgba(214, 255, 240, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
     overflow: 'hidden',
   },
   emeraldGlossLine: {
@@ -435,9 +496,9 @@ const styles = StyleSheet.create({
     backgroundColor: alpineColors.emeraldGloss,
   },
   darkGlassBtn: {
-    backgroundColor: alpineColors.glassSurfaceButton,
-    borderColor: alpineColors.glassBorderButton,
-    borderTopColor: alpineColors.glassBorderTop,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderTopColor: 'rgba(255, 255, 255, 0.34)',
   },
   darkGlassBtnDanger: {
     backgroundColor: alpineColors.dangerBg,

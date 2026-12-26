@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
 
 import { CheckSquareIcon } from '@/components/AlpineIcons';
-import { AuroraEmeraldPillFill } from '@/components/GlassComponents';
+import { AuroraEmeraldPillFill, GlassBlurFill } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -15,7 +15,6 @@ import type { TripMemberView } from '@/features/trips/tripsApi';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
-import { alpineColors } from '@/theme/alpineTheme';
 import type { ChecklistItemRow } from '@/types/database';
 import { checklistQueryKeys } from './checklistApi';
 import { AddChecklistItemModal, EditChecklistItemModal } from './ChecklistModals';
@@ -228,17 +227,22 @@ export function ChecklistTab({
         }
         style={({ pressed }) => [
           isDark && {
-            backgroundColor: alpineColors.glassSurface,
-            borderColor: alpineColors.glassBorder,
+            borderColor: 'rgba(255, 255, 255, 0.18)',
+            borderTopColor: 'rgba(255, 255, 255, 0.32)',
             borderWidth: 1,
             borderRadius: 18,
             marginBottom: 8,
+            overflow: 'hidden',
+            ...(Platform.OS === 'web'
+              ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+              : null),
           },
           pressed && !isEnded && { opacity: 0.85 },
         ]}
         className={cn('px-4 py-3.5', !isDark && 'border-b border-border bg-card')}
       >
-        <View className="flex-row items-center gap-3">
+        {isDark ? <GlassBlurFill /> : null}
+        <View style={isDark ? { position: 'relative', zIndex: 1 } : undefined} className="flex-row items-center gap-3">
           {isDark ? (
             <View
               className={cn(
@@ -364,43 +368,63 @@ export function ChecklistTab({
                     android_ripple={
                       Platform.OS === 'android' ? { color: colors.secondary } : undefined
                     }
-                    style={({ pressed }) => [pressed && { opacity: 0.8 }]}
+                    style={({ pressed }) => [
+                      isDark && !selected && {
+                        borderColor: 'rgba(255, 255, 255, 0.18)',
+                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        ...(Platform.OS === 'web'
+                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                          : null),
+                      },
+                      isDark && selected && {
+                        borderColor: 'rgba(214, 255, 240, 0.45)',
+                      },
+                      pressed && { opacity: 0.8 },
+                    ]}
                     className={cn(
                       'min-h-12 flex-row items-center justify-center gap-1.5 overflow-hidden border px-3.5',
                       isDark ? 'rounded-full' : 'rounded-lg',
                       selected
                         ? isDark
-                          ? 'border-primary/60 bg-transparent'
+                          ? 'bg-transparent'
                           : 'border-primary bg-primary'
-                        : 'border-input bg-card'
+                        : isDark
+                          ? 'bg-transparent'
+                          : 'border-input bg-card'
                     )}
                   >
                     {isDark && selected ? <AuroraEmeraldPillFill /> : null}
-                    {isDark && !selected ? (
-                      <View
-                        className={cn(
-                          'h-1.5 w-1.5 rounded-full',
-                          f.value === 'mine'
-                            ? 'bg-primary'
-                            : f.value === 'unclaimed'
-                              ? 'bg-owed'
-                              : 'bg-muted-foreground'
-                        )}
-                      />
-                    ) : null}
-                    <Text
-                      variant="label"
-                      style={isDark && selected ? { color: '#FFFFFF' } : undefined}
-                      className={
-                        selected
-                          ? isDark
-                            ? 'font-bold'
-                            : 'text-primary-foreground'
-                          : 'text-foreground'
-                      }
+                    {isDark && !selected ? <GlassBlurFill /> : null}
+                    <View
+                      style={isDark ? { position: 'relative', zIndex: 1 } : undefined}
+                      className="flex-row items-center gap-1.5"
                     >
-                      {f.label} ({counts[f.value]})
-                    </Text>
+                      {isDark && !selected ? (
+                        <View
+                          className={cn(
+                            'h-1.5 w-1.5 rounded-full',
+                            f.value === 'mine'
+                              ? 'bg-primary'
+                              : f.value === 'unclaimed'
+                                ? 'bg-owed'
+                                : 'bg-muted-foreground'
+                          )}
+                        />
+                      ) : null}
+                      <Text
+                        variant="label"
+                        style={isDark && selected ? { color: '#FFFFFF', fontWeight: '600' } : undefined}
+                        className={
+                          selected
+                            ? isDark
+                              ? ''
+                              : 'text-primary-foreground'
+                            : 'text-foreground'
+                        }
+                      >
+                        {f.label} ({counts[f.value]})
+                      </Text>
+                    </View>
                   </Pressable>
                 );
               })}

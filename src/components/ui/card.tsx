@@ -1,13 +1,12 @@
-import { Platform, StyleSheet, View, type ViewProps, type ViewStyle } from 'react-native';
+import { View, type ViewProps } from 'react-native';
 
 import {
-  GlassSheenFill,
-  GlassSpecularEdge,
+  GlassSurface,
   type GlassCardVariant,
 } from '@/components/GlassComponents';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
-import { alpineColors, alpineRadius } from '@/theme/alpineTheme';
+import { alpineRadius } from '@/theme/alpineTheme';
 
 export interface CardProps extends ViewProps {
   className?: string;
@@ -17,8 +16,8 @@ export interface CardProps extends ViewProps {
 /**
  * Shared Card surface:
  * - Light mode: Field Ledger flat warm-white surface with hairline border.
- * - Dark mode: luminous smoked alpine glass (3-stop SVG sheen, crisp 1px top specular highlight,
- *   true blur(16px) on web preview, zero GPU BlurView lag on Android).
+ * - Dark mode: unified `<GlassSurface>` (real `expo-blur` BlurView + milky frosted
+ *   ice overlay + specular glass border; Web `backdropFilter: blur(20px) saturate(140%)`).
  */
 export function Card({ className, variant = 'default', style, children, ...props }: CardProps) {
   const { isDark } = useAppTheme();
@@ -39,35 +38,16 @@ export function Card({ className, variant = 'default', style, children, ...props
     );
   }
 
-  const borderColor =
-    variant === 'emerald'
-      ? alpineColors.glassBorderEmerald
-      : variant === 'aurora'
-        ? alpineColors.glassBorderAurora
-        : alpineColors.glassBorder;
-
-  const borderTopColor =
-    variant === 'emerald'
-      ? '#5EEAD4'
-      : variant === 'aurora'
-        ? '#A5B4FC'
-        : alpineColors.glassBorderTop;
-
   return (
-    <View
+    <GlassSurface
+      variant={variant}
+      borderRadius={alpineRadius.card}
       className={cn('p-4', className)}
-      style={[
-        styles.darkCard,
-        Platform.OS === 'web' && (styles.webFrosted as ViewStyle),
-        { borderColor, borderTopColor },
-        style,
-      ]}
+      style={style}
       {...props}
     >
-      <GlassSheenFill variant={variant} />
-      <GlassSpecularEdge variant={variant} />
       {children}
-    </View>
+    </GlassSurface>
   );
 }
 
@@ -82,15 +62,3 @@ export function CardContent({ className, ...props }: CardProps) {
 export function CardDivider({ className, ...props }: CardProps) {
   return <View className={cn('my-3 h-px bg-border', className)} {...props} />;
 }
-
-const styles = StyleSheet.create({
-  darkCard: {
-    borderRadius: alpineRadius.card,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  webFrosted: {
-    backdropFilter: 'blur(16px)',
-    WebkitBackdropFilter: 'blur(16px)',
-  } as unknown as ViewStyle,
-});

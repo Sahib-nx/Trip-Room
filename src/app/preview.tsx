@@ -23,7 +23,9 @@ import { AppLogo } from '@/components/AppLogo';
 import {
   AlpineBackground,
   AuroraEmeraldPillFill,
+  GlassBlurFill,
   GlassCard,
+  innerGlassStyle,
 } from '@/components/GlassComponents';
 import { MemberAvatar, StackedMemberAvatars } from '@/components/MemberAvatar';
 import { Button } from '@/components/ui/button';
@@ -281,8 +283,25 @@ function DevPreviewContent() {
           <View className="flex-1">
             {/* Shared trip header + frosted pill tabs */}
             <View className={cn('flex-row items-start gap-2 px-4 py-3', !isDark && 'border-b border-border bg-background')}>
-              <View className={cn('min-h-12 min-w-12 shrink-0 items-center justify-center', isDark ? 'h-12 w-12 rounded-full border border-border bg-card/80' : 'rounded-lg')}>
-                <ArrowLeftIcon size={20} color={colors.foreground} />
+              <View
+                style={
+                  isDark
+                    ? {
+                        borderColor: 'rgba(255, 255, 255, 0.18)',
+                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        overflow: 'hidden',
+                        ...(Platform.OS === 'web'
+                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                          : null),
+                      }
+                    : undefined
+                }
+                className={cn('min-h-12 min-w-12 shrink-0 items-center justify-center', isDark ? 'h-12 w-12 rounded-full border' : 'rounded-lg')}
+              >
+                {isDark ? <GlassBlurFill /> : null}
+                <View style={{ position: 'relative', zIndex: 1 }}>
+                  <ArrowLeftIcon size={20} color={colors.foreground} />
+                </View>
               </View>
               <View className="min-w-0 flex-1 gap-0.5 pt-1.5">
                 <Text variant="heading">Lidwas</Text>
@@ -290,22 +309,52 @@ function DevPreviewContent() {
               </View>
               <Pressable
                 onPress={() => setScreen('members')}
-                className={cn('min-h-12 flex-row items-center gap-2 border px-3', isDark ? 'rounded-full border-border bg-card/80' : 'rounded-lg border-input bg-card')}
+                style={
+                  isDark
+                    ? {
+                        borderColor: 'rgba(255, 255, 255, 0.18)',
+                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        overflow: 'hidden',
+                        ...(Platform.OS === 'web'
+                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                          : null),
+                      }
+                    : undefined
+                }
+                className={cn('min-h-12 flex-row items-center gap-2 border px-3', isDark ? 'rounded-full' : 'rounded-lg border-input bg-card')}
               >
-                <StackedMemberAvatars
-                  members={[
-                    { userId: 'dev', displayName: 'Dev Craft' },
-                    { userId: 'sahib', displayName: 'Sahib' },
-                  ]}
-                  totalCount={2}
-                  max={2}
-                  size={22}
-                />
-                <Text variant="label">Members (2)</Text>
+                {isDark ? <GlassBlurFill /> : null}
+                <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
+                  <StackedMemberAvatars
+                    members={[
+                      { userId: 'dev', displayName: 'Dev Craft' },
+                      { userId: 'sahib', displayName: 'Sahib' },
+                    ]}
+                    totalCount={2}
+                    max={2}
+                    size={22}
+                  />
+                  <Text variant="label">Members (2)</Text>
+                </View>
               </Pressable>
             </View>
 
-            <View className={cn('flex-row', isDark ? 'mx-4 mb-2 rounded-full border border-border bg-card/80 p-1' : 'border-b border-border bg-card')}>
+            <View
+              style={
+                isDark
+                  ? {
+                      borderColor: 'rgba(255, 255, 255, 0.18)',
+                      borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                      overflow: 'hidden',
+                      ...(Platform.OS === 'web'
+                        ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                        : null),
+                    }
+                  : undefined
+              }
+              className={cn('flex-row', isDark ? 'mx-4 mb-2 rounded-full border p-1' : 'border-b border-border bg-card')}
+            >
+              {isDark ? <GlassBlurFill /> : null}
               {(['checklist', 'expenses', 'balances'] as const).map((tab) => {
                 const selected = screen === tab;
                 const label = tab === 'checklist' ? 'Checklist' : tab === 'expenses' ? 'Expenses' : 'Balances';
@@ -313,13 +362,18 @@ function DevPreviewContent() {
                   <Pressable
                     key={tab}
                     onPress={() => setScreen(tab)}
+                    style={{ position: 'relative', zIndex: 1 }}
                     className={cn('min-h-12 flex-1 items-center justify-center overflow-hidden px-2', isDark ? 'rounded-full' : cn('border-b-2', selected ? 'border-primary' : 'border-transparent'))}
                   >
                     {isDark && selected ? <AuroraEmeraldPillFill /> : null}
                     <Text
                       variant="label"
-                      style={isDark && selected ? { color: '#FFFFFF' } : undefined}
-                      className={selected ? (isDark ? 'font-bold' : 'text-primary') : 'text-muted-foreground'}
+                      style={
+                        isDark && selected
+                          ? { color: '#FFFFFF', fontWeight: '600', position: 'relative', zIndex: 1 }
+                          : { position: 'relative', zIndex: 1 }
+                      }
+                      className={selected ? (isDark ? '' : 'text-primary') : isDark ? 'text-foreground/85' : 'text-muted-foreground'}
                     >
                       {label}
                     </Text>
@@ -345,7 +399,7 @@ function DevPreviewContent() {
                       </Text>
                     </View>
                     <View className="items-center border-t border-white/15 pt-3">
-                      <View className="min-h-12 flex-row items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-2.5">
+                      <View style={innerGlassStyle} className="min-h-12 flex-row items-center gap-2 rounded-full px-5 py-2.5">
                         <Text variant="label">Mark cash received</Text>
                         <ArrowRightIcon size={16} color={colors.foreground} />
                       </View>
@@ -365,7 +419,7 @@ function DevPreviewContent() {
                         <Text variant="heading">{m.name}</Text>
                         <Text variant="label" style={{ fontVariant: ['tabular-nums'] }} className={m.color}>{m.status}</Text>
                       </View>
-                      <View className="flex-row items-center gap-1.5 rounded-full border border-border bg-white/10 px-3.5 py-2">
+                      <View style={innerGlassStyle} className="flex-row items-center gap-1.5 rounded-full px-3.5 py-2">
                         <Text variant="label">Details</Text>
                         <ArrowRightIcon size={14} color={colors.foreground} />
                       </View>
@@ -438,23 +492,36 @@ function DevPreviewContent() {
                       <Pressable
                         key={f.value}
                         onPress={() => setExpenseFilter(f.value)}
-                        style={{ paddingHorizontal: 16, flexShrink: 0 }}
+                        style={[
+                          { paddingHorizontal: 16, flexShrink: 0 },
+                          isDark && !selected && {
+                            borderColor: 'rgba(255, 255, 255, 0.18)',
+                            borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                            ...(Platform.OS === 'web'
+                              ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                              : null),
+                          },
+                          isDark && selected && { borderColor: 'rgba(214, 255, 240, 0.45)' },
+                        ]}
                         className={cn(
                           'min-h-12 flex-row items-center justify-center gap-1.5 overflow-hidden border py-2',
                           isDark ? 'rounded-full' : 'rounded-lg',
-                          selected ? 'border-primary/60' : 'border-input bg-card'
+                          selected ? 'bg-transparent' : isDark ? 'bg-transparent' : 'border-input bg-card'
                         )}
                       >
                         {isDark && selected ? <AuroraEmeraldPillFill /> : null}
-                        {isDark && !selected ? (
-                          <View className={cn('h-1.5 w-1.5 rounded-full', f.value === 'paid_by_me' ? 'bg-primary' : 'bg-muted-foreground')} />
-                        ) : null}
-                        <Text
-                          style={isDark && selected ? { color: '#FFFFFF' } : undefined}
-                          className={cn('text-sm font-semibold', selected ? (isDark ? 'font-bold' : 'text-white') : 'text-foreground')}
-                        >
-                          {f.label}
-                        </Text>
+                        {isDark && !selected ? <GlassBlurFill /> : null}
+                        <View style={isDark ? { position: 'relative', zIndex: 1 } : undefined} className="flex-row items-center gap-1.5">
+                          {isDark && !selected ? (
+                            <View className={cn('h-1.5 w-1.5 rounded-full', f.value === 'paid_by_me' ? 'bg-primary' : 'bg-muted-foreground')} />
+                          ) : null}
+                          <Text
+                            style={isDark && selected ? { color: '#FFFFFF', fontWeight: '600' } : undefined}
+                            className={cn('text-sm font-semibold', selected ? (isDark ? '' : 'text-white') : 'text-foreground')}
+                          >
+                            {f.label}
+                          </Text>
+                        </View>
                       </Pressable>
                     );
                   })}
@@ -555,8 +622,26 @@ function DevPreviewContent() {
         {screen === 'members' ? (
           <View className="flex-1">
             <View className="flex-row items-center gap-3 px-4 py-2.5">
-              <Pressable onPress={() => setScreen('balances')} className={cn('min-h-12 min-w-12 items-center justify-center', isDark && 'h-12 w-12 rounded-full border border-white/15 bg-white/10')}>
-                <ArrowLeftIcon size={20} color={colors.foreground} />
+              <Pressable
+                onPress={() => setScreen('balances')}
+                style={
+                  isDark
+                    ? {
+                        borderColor: 'rgba(255, 255, 255, 0.18)',
+                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        overflow: 'hidden',
+                        ...(Platform.OS === 'web'
+                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                          : null),
+                      }
+                    : undefined
+                }
+                className={cn('min-h-12 min-w-12 items-center justify-center', isDark && 'h-12 w-12 rounded-full border')}
+              >
+                {isDark ? <GlassBlurFill /> : null}
+                <View style={{ position: 'relative', zIndex: 1 }}>
+                  <ArrowLeftIcon size={20} color={colors.foreground} />
+                </View>
               </Pressable>
               <Text variant="heading">Members &amp; invite</Text>
             </View>
@@ -618,7 +703,7 @@ function DevPreviewContent() {
                   >
                     <QRCode value="triproom://invite/QH6CCFWK" size={172} color="#1A1E1B" backgroundColor="#FFFFFF" />
                   </View>
-                  <View className="flex-row items-center justify-between rounded-full border border-border bg-white/10 px-4 py-3">
+                  <View style={innerGlassStyle} className="flex-row items-center justify-between rounded-full px-4 py-3">
                     <View className="flex-1 items-center gap-0.5 pl-6">
                       <Text variant="mono" className="text-muted-foreground">SHORT INVITE CODE</Text>
                       <Text variant="heading" style={{ fontVariant: ['tabular-nums'], letterSpacing: 1 }}>QH6C-CFWK</Text>
@@ -630,20 +715,23 @@ function DevPreviewContent() {
 
               <Pressable
                 style={{
+                  borderRadius: 999,
                   borderWidth: 1,
-                  borderColor: 'rgba(167, 243, 208, 0.68)',
-                  shadowColor: '#34D399',
+                  borderColor: 'rgba(214, 255, 240, 0.45)',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  shadowColor: '#6BD3B0',
                   shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.28,
-                  shadowRadius: 12,
-                  elevation: 5,
+                  shadowOpacity: 0.35,
+                  shadowRadius: 14,
+                  elevation: 8,
                 }}
                 className="min-h-14 flex-row items-center justify-center gap-2 overflow-hidden rounded-full px-5 py-3"
               >
                 <AuroraEmeraldPillFill />
                 <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
                   <ShareIcon size={18} color="#FFFFFF" />
-                  <Text style={{ color: '#FFFFFF' }} className="text-base font-bold">
+                  <Text style={{ color: '#FFFFFF', fontWeight: '600' }} className="text-base">
                     Share invite (link, code &amp; APK)
                   </Text>
                 </View>
@@ -663,8 +751,26 @@ function DevPreviewContent() {
         {screen === 'new' ? (
           <View className="flex-1">
             <View className="flex-row items-center gap-3 px-4 py-2.5">
-              <Pressable onPress={() => setScreen('trips')} className={cn('min-h-12 min-w-12 items-center justify-center', isDark && 'h-12 w-12 rounded-full border border-white/15 bg-white/10')}>
-                <ArrowLeftIcon size={20} color={colors.foreground} />
+              <Pressable
+                onPress={() => setScreen('trips')}
+                style={
+                  isDark
+                    ? {
+                        borderColor: 'rgba(255, 255, 255, 0.18)',
+                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        overflow: 'hidden',
+                        ...(Platform.OS === 'web'
+                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                          : null),
+                      }
+                    : undefined
+                }
+                className={cn('min-h-12 min-w-12 items-center justify-center', isDark && 'h-12 w-12 rounded-full border')}
+              >
+                {isDark ? <GlassBlurFill /> : null}
+                <View style={{ position: 'relative', zIndex: 1 }}>
+                  <ArrowLeftIcon size={20} color={colors.foreground} />
+                </View>
               </Pressable>
               <Text variant="heading">New trip</Text>
             </View>
@@ -680,9 +786,10 @@ function DevPreviewContent() {
                   <View className="gap-1.5">
                     <Text variant="label">Type</Text>
                     <View
+                      style={isDark ? innerGlassStyle : undefined}
                       className={cn(
                         'flex-row p-1',
-                        isDark ? 'rounded-full border border-white/15 bg-white/5' : 'gap-2 rounded-lg bg-muted'
+                        isDark ? 'rounded-full' : 'gap-2 rounded-lg bg-muted'
                       )}
                     >
                       {(['trip', 'trek', 'camp'] as const).map((opt) => {
@@ -722,19 +829,50 @@ function DevPreviewContent() {
         {screen === 'profile' ? (
           <View className="flex-1">
             <View className="flex-row items-center gap-3 px-4 py-2.5">
-              <Pressable onPress={() => setScreen('trips')} className={cn('min-h-12 min-w-12 items-center justify-center', isDark && 'h-12 w-12 rounded-full border border-white/15 bg-white/10')}>
-                <ArrowLeftIcon size={20} color={colors.foreground} />
+              <Pressable
+                onPress={() => setScreen('trips')}
+                style={
+                  isDark
+                    ? {
+                        borderColor: 'rgba(255, 255, 255, 0.18)',
+                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        overflow: 'hidden',
+                        ...(Platform.OS === 'web'
+                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                          : null),
+                      }
+                    : undefined
+                }
+                className={cn('min-h-12 min-w-12 items-center justify-center', isDark && 'h-12 w-12 rounded-full border')}
+              >
+                {isDark ? <GlassBlurFill /> : null}
+                <View style={{ position: 'relative', zIndex: 1 }}>
+                  <ArrowLeftIcon size={20} color={colors.foreground} />
+                </View>
               </Pressable>
               <Text variant="heading">Profile</Text>
             </View>
             <ScrollView className="flex-1 bg-transparent" contentContainerStyle={{ padding: 16, gap: 14 }}>
               <Card>
                 <CardHeader>
+                  <Text variant="heading">@sahib_06</Text>
+                  <Text variant="muted">sahib@example.com</Text>
+                </CardHeader>
+                <CardContent className="gap-3">
+                  <Input label="Display name" value="Sahib" onChangeText={() => {}} placeholder="Your name" />
+                  <View className="flex-row gap-2">
+                    <Button label="Change photo" variant="outline" className="flex-1" onPress={() => {}} />
+                    <Button label="Remove" variant="outline" onPress={() => {}} />
+                  </View>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
                   <Text variant="heading">Appearance</Text>
                   <Text variant="muted">Active: {preference} mode.</Text>
                 </CardHeader>
                 <CardContent>
-                  <View className="flex-row rounded-full border border-white/15 bg-white/5 p-1">
+                  <View style={isDark ? innerGlassStyle : undefined} className="flex-row rounded-full p-1">
                     {(['system', 'light', 'dark'] as const).map((opt) => {
                       const selected = preference === opt;
                       return (

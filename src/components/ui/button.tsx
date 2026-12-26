@@ -3,14 +3,16 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  View,
   type PressableProps,
+  type ViewStyle,
 } from 'react-native';
 import { cva, type VariantProps } from 'class-variance-authority';
 
-import { AuroraEmeraldPillFill } from '@/components/GlassComponents';
+import { AuroraEmeraldPillFill, GlassBlurFill } from '@/components/GlassComponents';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
-import { alpineColors, alpineRadius } from '@/theme/alpineTheme';
+import { alpineColors } from '@/theme/alpineTheme';
 import { Text } from './text';
 
 const buttonVariants = cva(
@@ -62,9 +64,9 @@ export interface ButtonProps
 /**
  * Shared Button primitive:
  * - Light mode: crisp Trail Field Ledger rounded buttons.
- * - Dark mode: calm frosted jade-emerald gradient pill (#297F6B -> #247D6A -> #1E6E5D)
- *   with luminous mint rim and crisp white bold text (#FFFFFF, WCAG AA >= 4.84:1),
- *   milky frosted secondary pills, coral glass danger pills.
+ * - Dark mode: glassmorphic mint-to-emerald `expo-linear-gradient` pill
+ *   (['#4C9A82', '#5BB898', '#6BD3B0']), border rgba(214,255,240,0.45), #6BD3B0 glow,
+ *   white semibold text (#FFFFFF, fontWeight '600').
  * - Guarantees >=48dp touch target, <100ms feedback, and double-tap blocking when loading/disabled.
  */
 export function Button({
@@ -133,40 +135,63 @@ export function Button({
       {...props}
     >
       {useDarkEmeraldGradient ? <AuroraEmeraldPillFill /> : null}
-      {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
-      <Text
-        style={useDarkEmeraldGradient ? { color: alpineColors.textOnEmerald } : undefined}
-        className={cn(
-          buttonTextVariants({ variant }),
-          useDarkGlassDanger && 'text-destructive',
-          useDarkEmeraldGradient && 'font-bold',
-          isBlocked && 'text-disabled-foreground'
-        )}
+      {useDarkGlassOutline ? <GlassBlurFill /> : null}
+      <View
+        style={
+          useDarkEmeraldGradient || useDarkGlassOutline
+            ? { position: 'relative', zIndex: 1 }
+            : undefined
+        }
+        className="flex-row items-center justify-center gap-2"
       >
-        {label}
-      </Text>
+        {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
+        <Text
+          style={
+            useDarkEmeraldGradient
+              ? { color: '#FFFFFF', fontWeight: '600' }
+              : undefined
+          }
+          className={cn(
+            buttonTextVariants({ variant }),
+            useDarkGlassDanger && 'text-destructive',
+            isBlocked && 'text-disabled-foreground'
+          )}
+        >
+          {label}
+        </Text>
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   pill: {
-    borderRadius: alpineRadius.pill,
+    borderRadius: 999,
+    justifyContent: 'center',
+    alignItems: 'center',
     overflow: 'hidden',
   },
   emeraldGlow: {
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: alpineColors.emeraldBorder,
-    shadowColor: alpineColors.emeraldShadow,
+    borderColor: 'rgba(214, 255, 240, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#6BD3B0',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    elevation: 5,
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    elevation: 8,
   },
   darkOutline: {
-    backgroundColor: alpineColors.glassSurfaceButton,
-    borderColor: alpineColors.glassBorderButton,
-    borderTopColor: alpineColors.glassBorderTop,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    borderTopColor: 'rgba(255, 255, 255, 0.32)',
+    ...(Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(20px) saturate(140%)',
+          WebkitBackdropFilter: 'blur(20px) saturate(140%)',
+        } as unknown as ViewStyle)
+      : null),
   },
   darkDanger: {
     backgroundColor: alpineColors.dangerBg,

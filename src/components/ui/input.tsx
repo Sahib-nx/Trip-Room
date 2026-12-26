@@ -67,8 +67,13 @@ export function Input({
           isDark
             ? {
                 backgroundColor: editable
-                  ? 'rgba(255, 255, 255, 0.06)'
-                  : 'rgba(255, 255, 255, 0.03)',
+                  ? 'rgba(255, 255, 255, 0.12)'
+                  : 'rgba(255, 255, 255, 0.06)',
+                borderColor: error
+                  ? colors.destructive
+                  : focused
+                    ? colors.ring
+                    : 'rgba(255, 255, 255, 0.22)',
               }
             : undefined
         }

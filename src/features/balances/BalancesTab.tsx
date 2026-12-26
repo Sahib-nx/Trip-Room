@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArrowRightIcon, ChevronRightIcon } from '@/components/AlpineIcons';
+import { innerGlassStyle } from '@/components/GlassComponents';
 import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -791,10 +792,11 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                               Platform.OS === 'android' ? { color: colors.secondary } : undefined
                             }
                             style={({ pressed }) => [
+                              innerGlassStyle,
                               isOffline && { opacity: 0.55 },
                               pressed && !isOffline && { opacity: 0.85 },
                             ]}
-                            className="min-h-12 flex-row items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-2.5"
+                            className="min-h-12 flex-row items-center gap-2 rounded-full px-5 py-2.5"
                           >
                             <Text variant="label" className="text-foreground">
                               Mark cash received
@@ -995,7 +997,10 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                         </Text>
                       </View>
                       {isDark ? (
-                        <View className="shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-white/10 px-3.5 py-2">
+                        <View
+                          style={innerGlassStyle}
+                          className="shrink-0 flex-row items-center gap-1.5 rounded-full px-3.5 py-2"
+                        >
                           <Text variant="label" className="text-foreground">
                             {isExpanded ? 'Hide' : 'Details'}
                           </Text>
@@ -1058,7 +1063,16 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                 </Text>
               </View>
               {isDark ? (
-                <View className="shrink-0 flex-row items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-3.5 py-1.5">
+                <View
+                  style={[
+                    innerGlassStyle,
+                    {
+                      backgroundColor: 'rgba(52, 211, 153, 0.14)',
+                      borderColor: 'rgba(52, 211, 153, 0.42)',
+                    },
+                  ]}
+                  className="shrink-0 flex-row items-center gap-1 rounded-full px-3.5 py-1.5"
+                >
                   <Text variant="label" className="text-primary">
                     {calcExpanded ? 'Hide' : 'Show'}
                   </Text>

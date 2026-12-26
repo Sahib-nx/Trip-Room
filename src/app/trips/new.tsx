@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArrowLeftIcon } from '@/components/AlpineIcons';
-import { AlpineBackground, AuroraEmeraldPillFill } from '@/components/GlassComponents';
+import { AlpineBackground, AuroraEmeraldPillFill, GlassBlurFill, innerGlassStyle } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -106,15 +106,28 @@ export default function NewTripScreen() {
           accessibilityLabel="Back"
           onPress={() => router.back()}
           android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-          style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [
+            isDark && {
+              borderColor: 'rgba(255, 255, 255, 0.18)',
+              borderTopColor: 'rgba(255, 255, 255, 0.32)',
+              overflow: 'hidden',
+              ...(Platform.OS === 'web'
+                ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                : null),
+            },
+            pressed && { opacity: 0.7 },
+          ]}
           className={cn(
             'min-h-12 min-w-12 shrink-0 items-center justify-center',
             isDark
-              ? 'h-12 w-12 rounded-full border border-white/15 bg-white/10'
+              ? 'h-12 w-12 rounded-full border'
               : 'rounded-lg'
           )}
         >
-          <ArrowLeftIcon size={20} color={colors.foreground} />
+          {isDark ? <GlassBlurFill /> : null}
+          <View style={{ position: 'relative', zIndex: 1 }}>
+            <ArrowLeftIcon size={20} color={colors.foreground} />
+          </View>
         </Pressable>
         <Text variant="heading" className="min-w-0 flex-1">
           New trip
@@ -163,10 +176,11 @@ export default function NewTripScreen() {
                 <View
                   accessibilityRole="radiogroup"
                   accessibilityLabel="Trip type"
+                  style={isDark ? innerGlassStyle : undefined}
                   className={cn(
                     'flex-row p-1',
                     isDark
-                      ? 'rounded-full border border-white/15 bg-white/5'
+                      ? 'rounded-full'
                       : 'gap-2 rounded-lg bg-muted'
                   )}
                 >

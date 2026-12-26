@@ -5,7 +5,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { ArrowLeftIcon, UsersIcon } from '@/components/AlpineIcons';
-import { AlpineBackground, AuroraEmeraldPillFill } from '@/components/GlassComponents';
+import { AlpineBackground, AuroraEmeraldPillFill, GlassBlurFill } from '@/components/GlassComponents';
 import { StackedMemberAvatars } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -112,15 +112,28 @@ export default function TripDetailScreen() {
           accessibilityLabel="Back to Trips"
           onPress={() => router.back()}
           android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-          style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [
+            isDark && {
+              borderColor: 'rgba(255, 255, 255, 0.18)',
+              borderTopColor: 'rgba(255, 255, 255, 0.32)',
+              overflow: 'hidden',
+              ...(Platform.OS === 'web'
+                ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                : null),
+            },
+            pressed && { opacity: 0.7 },
+          ]}
           className={cn(
             'min-h-12 min-w-12 shrink-0 items-center justify-center',
             isDark
-              ? 'h-12 w-12 rounded-full border border-border bg-card/80'
+              ? 'h-12 w-12 rounded-full border'
               : 'rounded-lg'
           )}
         >
-          <ArrowLeftIcon size={20} color={colors.foreground} />
+          {isDark ? <GlassBlurFill /> : null}
+          <View style={{ position: 'relative', zIndex: 1 }}>
+            <ArrowLeftIcon size={20} color={colors.foreground} />
+          </View>
         </Pressable>
 
         <View className="min-w-0 flex-1 gap-0.5 pt-1.5">
@@ -141,31 +154,44 @@ export default function TripDetailScreen() {
             accessibilityLabel={memberCount > 0 ? `Members (${memberCount})` : 'Members'}
             onPress={openMembers}
             android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-            style={({ pressed }) => [pressed && { opacity: 0.8 }]}
+            style={({ pressed }) => [
+              isDark && {
+                borderColor: 'rgba(255, 255, 255, 0.18)',
+                borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                overflow: 'hidden',
+                ...(Platform.OS === 'web'
+                  ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                  : null),
+              },
+              pressed && { opacity: 0.8 },
+            ]}
             className={cn(
               'min-h-12 flex-row items-center gap-2 border px-3',
               isDark
-                ? 'rounded-full border-border bg-card/80'
+                ? 'rounded-full'
                 : 'rounded-lg border-input bg-card'
             )}
           >
-            {memberCount > 0 ? (
-              <StackedMemberAvatars
-                members={members.map((m) => ({
-                  userId: m.user_id,
-                  displayName: m.display_name,
-                  avatarPath: m.avatar_path,
-                }))}
-                totalCount={memberCount}
-                max={2}
-                size={22}
-              />
-            ) : (
-              <UsersIcon size={16} color={colors.foreground} />
-            )}
-            <Text variant="label" className="text-foreground">
-              {memberCount > 0 ? `Members (${memberCount})` : 'Members'}
-            </Text>
+            {isDark ? <GlassBlurFill /> : null}
+            <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
+              {memberCount > 0 ? (
+                <StackedMemberAvatars
+                  members={members.map((m) => ({
+                    userId: m.user_id,
+                    displayName: m.display_name,
+                    avatarPath: m.avatar_path,
+                  }))}
+                  totalCount={memberCount}
+                  max={2}
+                  size={22}
+                />
+              ) : (
+                <UsersIcon size={16} color={colors.foreground} />
+              )}
+              <Text variant="label" className="text-foreground">
+                {memberCount > 0 ? `Members (${memberCount})` : 'Members'}
+              </Text>
+            </View>
           </Pressable>
         </View>
       </View>
@@ -173,13 +199,26 @@ export default function TripDetailScreen() {
       {/* Strictly 3 tabs: Checklist, Expenses, Balances */}
       <View
         accessibilityRole="tablist"
+        style={
+          isDark
+            ? {
+                borderColor: 'rgba(255, 255, 255, 0.18)',
+                borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                overflow: 'hidden',
+                ...(Platform.OS === 'web'
+                  ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                  : null),
+              }
+            : undefined
+        }
         className={cn(
           'flex-row',
           isDark
-            ? 'mx-4 mb-2 rounded-full border border-border bg-card/80 p-1'
+            ? 'mx-4 mb-2 rounded-full border p-1'
             : 'border-b border-border bg-card'
         )}
       >
+        {isDark ? <GlassBlurFill /> : null}
         {TABS.map((tab) => {
           const selected = activeTab === tab.key;
           return (
@@ -190,7 +229,10 @@ export default function TripDetailScreen() {
               accessibilityState={{ selected }}
               onPress={() => setActiveTab(tab.key)}
               android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-              style={({ pressed }) => [pressed && { opacity: 0.8 }]}
+              style={({ pressed }) => [
+                { position: 'relative', zIndex: 1 },
+                pressed && { opacity: 0.8 },
+              ]}
               className={cn(
                 'min-h-12 flex-1 items-center justify-center overflow-hidden px-2',
                 isDark
@@ -201,13 +243,21 @@ export default function TripDetailScreen() {
               {isDark && selected ? <AuroraEmeraldPillFill /> : null}
               <Text
                 variant="label"
-                style={isDark && selected ? { color: '#FFFFFF' } : undefined}
+                style={
+                  isDark && selected
+                    ? { color: '#FFFFFF', fontWeight: '600', position: 'relative', zIndex: 1 }
+                    : isDark
+                      ? { position: 'relative', zIndex: 1 }
+                      : undefined
+                }
                 className={
                   selected
                     ? isDark
-                      ? 'font-bold'
+                      ? ''
                       : 'text-primary'
-                    : 'text-muted-foreground'
+                    : isDark
+                      ? 'text-foreground/85'
+                      : 'text-muted-foreground'
                 }
               >
                 {tab.label}

@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 
-import { AuroraEmeraldPillFill } from '@/components/GlassComponents';
+import { AuroraEmeraldPillFill, GlassBlurFill } from '@/components/GlassComponents';
 import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,6 @@ import { formatIsoDate } from '@/features/trips/validation';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
-import { alpineColors } from '@/theme/alpineTheme';
 import type { KittyContributionRow, TripSplitStyle } from '@/types/database';
 import {
   expenseQueryKeys,
@@ -311,12 +310,15 @@ export function ExpensesTab({
           }
           style={({ pressed }) => [
             isDark && {
-              backgroundColor: alpineColors.glassSurface,
-              borderColor: alpineColors.glassBorder,
-              borderTopColor: alpineColors.glassBorderTop,
+              borderColor: 'rgba(255, 255, 255, 0.18)',
+              borderTopColor: 'rgba(255, 255, 255, 0.32)',
               borderWidth: 1,
               borderRadius: 16,
               marginBottom: 8,
+              overflow: 'hidden',
+              ...(Platform.OS === 'web'
+                ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                : null),
             },
             pressed && !isEnded && { opacity: 0.85 },
           ]}
@@ -325,7 +327,8 @@ export function ExpensesTab({
             !isDark && 'border-b border-border bg-card'
           )}
         >
-          <View className="flex-row items-center gap-3">
+          {isDark ? <GlassBlurFill /> : null}
+          <View style={isDark ? { position: 'relative', zIndex: 1 } : undefined} className="flex-row items-center gap-3">
             <MemberAvatar
               name={payerAvatar.name}
               avatarPath={payerAvatar.avatarPath}
@@ -406,12 +409,15 @@ export function ExpensesTab({
         }
         style={({ pressed }) => [
           isDark && {
-            backgroundColor: alpineColors.glassSurface,
-            borderColor: alpineColors.glassBorder,
-            borderTopColor: alpineColors.glassBorderTop,
+            borderColor: 'rgba(255, 255, 255, 0.18)',
+            borderTopColor: 'rgba(255, 255, 255, 0.32)',
             borderWidth: 1,
             borderRadius: 16,
             marginBottom: 8,
+            overflow: 'hidden',
+            ...(Platform.OS === 'web'
+              ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+              : null),
           },
           pressed && !isEnded && { opacity: 0.85 },
         ]}
@@ -420,7 +426,8 @@ export function ExpensesTab({
           !isDark && 'border-b border-border bg-card'
         )}
       >
-        <View className="flex-row items-center gap-3">
+        {isDark ? <GlassBlurFill /> : null}
+        <View style={isDark ? { position: 'relative', zIndex: 1 } : undefined} className="flex-row items-center gap-3">
           <MemberAvatar
             name={contributorAvatar.name}
             avatarPath={contributorAvatar.avatarPath}
@@ -642,39 +649,59 @@ export function ExpensesTab({
                     android_ripple={
                       Platform.OS === 'android' ? { color: colors.secondary } : undefined
                     }
-                    style={{ paddingHorizontal: 16, flexShrink: 0 }}
+                    style={[
+                      { paddingHorizontal: 16, flexShrink: 0 },
+                      isDark && !selected && {
+                        borderColor: 'rgba(255, 255, 255, 0.18)',
+                        borderTopColor: 'rgba(255, 255, 255, 0.32)',
+                        ...(Platform.OS === 'web'
+                          ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                          : null),
+                      },
+                      isDark && selected && {
+                        borderColor: 'rgba(214, 255, 240, 0.45)',
+                      },
+                    ]}
                     className={cn(
                       'min-h-12 flex-row items-center justify-center gap-1.5 overflow-hidden border py-2',
                       isDark ? 'rounded-full' : 'rounded-lg',
                       selected
                         ? isDark
-                          ? 'border-primary/60 bg-transparent'
+                          ? 'bg-transparent'
                           : 'border-primary bg-primary'
-                        : 'border-input bg-card'
+                        : isDark
+                          ? 'bg-transparent'
+                          : 'border-input bg-card'
                     )}
                   >
                     {isDark && selected ? <AuroraEmeraldPillFill /> : null}
-                    {isDark && !selected ? (
-                      <View
-                        className={cn(
-                          'h-1.5 w-1.5 shrink-0 rounded-full',
-                          f.value === 'paid_by_me' ? 'bg-primary' : 'bg-muted-foreground'
-                        )}
-                      />
-                    ) : null}
-                    <Text
-                      style={isDark && selected ? { color: '#FFFFFF' } : undefined}
-                      className={cn(
-                        'text-center text-sm leading-5 font-semibold',
-                        selected
-                          ? isDark
-                            ? 'font-bold'
-                            : 'text-primary-foreground'
-                          : 'text-foreground'
-                      )}
+                    {isDark && !selected ? <GlassBlurFill /> : null}
+                    <View
+                      style={isDark ? { position: 'relative', zIndex: 1 } : undefined}
+                      className="flex-row items-center gap-1.5"
                     >
-                      {f.label}
-                    </Text>
+                      {isDark && !selected ? (
+                        <View
+                          className={cn(
+                            'h-1.5 w-1.5 shrink-0 rounded-full',
+                            f.value === 'paid_by_me' ? 'bg-primary' : 'bg-muted-foreground'
+                          )}
+                        />
+                      ) : null}
+                      <Text
+                        style={isDark && selected ? { color: '#FFFFFF', fontWeight: '600' } : undefined}
+                        className={cn(
+                          'text-center text-sm leading-5 font-semibold',
+                          selected
+                            ? isDark
+                              ? ''
+                              : 'text-primary-foreground'
+                            : 'text-foreground'
+                        )}
+                      >
+                        {f.label}
+                      </Text>
+                    </View>
                   </Pressable>
                 );
               })}

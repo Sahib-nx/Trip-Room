@@ -22,7 +22,7 @@ import {
   LeaveIcon,
   ShareIcon,
 } from '@/components/AlpineIcons';
-import { AlpineBackground, AuroraEmeraldPillFill } from '@/components/GlassComponents';
+import { AlpineBackground, AuroraEmeraldPillFill, GlassBlurFill, innerGlassStyle } from '@/components/GlassComponents';
 import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -420,15 +420,28 @@ export default function TripMembersScreen() {
           accessibilityLabel="Back"
           onPress={() => router.back()}
           android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
-          style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [
+            isDark && {
+              borderColor: 'rgba(255, 255, 255, 0.18)',
+              borderTopColor: 'rgba(255, 255, 255, 0.32)',
+              overflow: 'hidden',
+              ...(Platform.OS === 'web'
+                ? ({ backdropFilter: 'blur(20px) saturate(140%)', WebkitBackdropFilter: 'blur(20px) saturate(140%)' } as object)
+                : null),
+            },
+            pressed && { opacity: 0.7 },
+          ]}
           className={cn(
             'min-h-12 min-w-12 shrink-0 items-center justify-center',
             isDark
-              ? 'h-12 w-12 rounded-full border border-white/15 bg-white/10'
+              ? 'h-12 w-12 rounded-full border'
               : 'rounded-lg'
           )}
         >
-          <ArrowLeftIcon size={20} color={colors.foreground} />
+          {isDark ? <GlassBlurFill /> : null}
+          <View style={{ position: 'relative', zIndex: 1 }}>
+            <ArrowLeftIcon size={20} color={colors.foreground} />
+          </View>
         </Pressable>
         <Text variant="heading" className="min-w-0 flex-1">
           Members &amp; invite
@@ -656,11 +669,12 @@ export default function TripMembersScreen() {
                   </View>
 
                   <View
+                    style={isDark ? innerGlassStyle : undefined}
                     className={cn(
-                      'flex-row items-center justify-between border px-4 py-3',
+                      'flex-row items-center justify-between px-4 py-3',
                       isDark
-                        ? 'rounded-full border-border bg-white/10'
-                        : 'rounded-lg border-transparent bg-muted'
+                        ? 'rounded-full'
+                        : 'rounded-lg border border-transparent bg-muted'
                     )}
                   >
                     <View className="flex-1 items-center gap-0.5 pl-6">
@@ -703,6 +717,18 @@ export default function TripMembersScreen() {
                         Platform.OS === 'android' ? { color: 'rgba(255,255,255,0.25)' } : undefined
                       }
                       style={({ pressed }) => [
+                        {
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: 'rgba(214, 255, 240, 0.45)',
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                          shadowColor: '#6BD3B0',
+                          shadowOffset: { width: 0, height: 4 },
+                          shadowOpacity: 0.35,
+                          shadowRadius: 14,
+                          elevation: 8,
+                        },
                         isLinkExpired && { opacity: 0.5 },
                         pressed && !isLinkExpired && { opacity: 0.85 },
                       ]}
@@ -711,7 +737,7 @@ export default function TripMembersScreen() {
                       <AuroraEmeraldPillFill />
                       <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
                         <ShareIcon size={18} color="#FFFFFF" />
-                        <Text style={{ color: '#FFFFFF' }} className="text-base font-bold">
+                        <Text style={{ color: '#FFFFFF', fontWeight: '600' }} className="text-base">
                           Share invite (link, code &amp; APK)
                         </Text>
                       </View>
