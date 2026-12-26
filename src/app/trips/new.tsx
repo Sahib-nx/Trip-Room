@@ -21,25 +21,12 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
-import type { TripSplitStyle, TripType } from '@/types/database';
+import type { TripType } from '@/types/database';
 
 const TRIP_TYPES: readonly { value: TripType; label: string }[] = [
   { value: 'trip', label: 'Trip' },
   { value: 'trek', label: 'Trek' },
   { value: 'camp', label: 'Camp' },
-];
-
-const SPLIT_STYLES: readonly { value: TripSplitStyle; label: string; hint: string }[] = [
-  {
-    value: 'equal_all',
-    label: 'Split total equally',
-    hint: 'Every expense is shared across all members (mark personal ones separately).',
-  },
-  {
-    value: 'per_expense',
-    label: 'Choose per expense',
-    hint: 'Pick who shares each expense as you add it.',
-  },
 ];
 
 function todayIso(): string {
@@ -56,7 +43,6 @@ export default function NewTripScreen() {
   const defaultDate = todayIso();
   const [name, setName] = useState('');
   const [tripType, setTripType] = useState<TripType>('trip');
-  const [splitStyle, setSplitStyle] = useState<TripSplitStyle>('equal_all');
   const [startDate, setStartDate] = useState(defaultDate);
   const [endDate, setEndDate] = useState(defaultDate);
 
@@ -97,7 +83,6 @@ export default function NewTripScreen() {
         tripType,
         startDate,
         endDate,
-        splitStyle,
         isOffline: network.isOffline,
       });
       await queryClient.invalidateQueries({ queryKey: tripQueryKeys.myTrips(userId) });
@@ -220,43 +205,6 @@ export default function NewTripScreen() {
                 error={endError}
                 editable={!isCreating}
               />
-
-              <View className="gap-2">
-                <Text variant="label">Split style</Text>
-                <View
-                  accessibilityRole="radiogroup"
-                  accessibilityLabel="Trip split style"
-                  className="gap-2"
-                >
-                  {SPLIT_STYLES.map((opt) => {
-                    const selected = splitStyle === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        onPress={() => setSplitStyle(opt.value)}
-                        android_ripple={
-                          Platform.OS === 'android' ? { color: colors.secondary } : undefined
-                        }
-                        style={({ pressed }) => [pressed && { opacity: 0.85 }]}
-                        className={cn(
-                          'min-h-12 gap-0.5 rounded-lg border px-3.5 py-2.5',
-                          selected ? 'border-primary bg-secondary' : 'border-input bg-card'
-                        )}
-                      >
-                        <Text
-                          variant="label"
-                          className={selected ? 'text-primary' : 'text-foreground'}
-                        >
-                          {opt.label}
-                        </Text>
-                        <Text variant="muted">{opt.hint}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
 
               <Button
                 label={isCreating ? 'Creating...' : 'Create trip'}

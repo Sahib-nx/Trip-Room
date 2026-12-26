@@ -301,3 +301,36 @@ describe('Phase 4 split default & payer warning helpers', () => {
     );
   });
 });
+
+describe('Simplified expense flow: validatePartPayment', () => {
+  const base = {
+    enabled: true,
+    memberId: 'friend',
+    partAmountPaise: 50000,
+    expenseAmountPaise: 300000,
+    payerUserId: 'me',
+    currentUserId: 'me',
+    isPersonal: false,
+    paymentSource: 'member',
+    isOffline: false,
+  };
+
+  it('allows disabled, partial cash, and full expense amount', () => {
+    assert.equal(money.validatePartPayment({ ...base, enabled: false, partAmountPaise: null }).valid, true);
+    assert.equal(money.validatePartPayment(base).valid, true);
+    assert.equal(money.validatePartPayment({ ...base, partAmountPaise: 300000 }).valid, true);
+  });
+
+  it('rejects <= 0, > expense amount, offline, kitty, personal, non-payer, and self/missing member', () => {
+    assert.equal(money.validatePartPayment({ ...base, partAmountPaise: null }).valid, false);
+    assert.equal(money.validatePartPayment({ ...base, partAmountPaise: 0 }).valid, false);
+    assert.equal(money.validatePartPayment({ ...base, partAmountPaise: -100 }).valid, false);
+    assert.equal(money.validatePartPayment({ ...base, partAmountPaise: 300001 }).valid, false);
+    assert.equal(money.validatePartPayment({ ...base, isOffline: true }).valid, false);
+    assert.equal(money.validatePartPayment({ ...base, paymentSource: 'kitty' }).valid, false);
+    assert.equal(money.validatePartPayment({ ...base, isPersonal: true }).valid, false);
+    assert.equal(money.validatePartPayment({ ...base, payerUserId: 'friend' }).valid, false);
+    assert.equal(money.validatePartPayment({ ...base, memberId: null }).valid, false);
+    assert.equal(money.validatePartPayment({ ...base, memberId: 'me' }).valid, false);
+  });
+});

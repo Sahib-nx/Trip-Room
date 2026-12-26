@@ -542,3 +542,102 @@ describe('Phase 5B split styles, breakdown & switch preview', () => {
     assert.equal(preview.afterBalances.b, -6000);
   });
 });
+
+describe('Simplified expense flow: linked cash part payment', () => {
+  const expenses = [
+    {
+      amount_paise: 300000,
+      payment_source: 'member',
+      paid_by: 'me',
+      kitty_holder_id: null,
+      deleted_at: null,
+      split_mode: 'equal',
+      is_personal: false,
+      splits: [
+        { user_id: 'me', amount_paise: 150000 },
+        { user_id: 'friend', amount_paise: 150000 },
+      ],
+    },
+  ];
+
+  it('I pay ₹3,000, 2 members -> friend owes ₹1,500, total ₹3,000', () => {
+    const net = balances.computeNetBalances({
+      memberIds: ['me', 'friend'],
+      expenses,
+      kittyContributions: [],
+      settlements: [],
+    });
+    const bd = balances.computeBalancesBreakdown({
+      memberIds: ['me', 'friend'],
+      expenses,
+      kittyContributions: [],
+      settlements: [],
+      balancesByUserId: net,
+      currentUserId: 'me',
+    });
+    assert.equal(bd.tripTotalPaise, 300000);
+    assert.deepEqual(balances.simplifyBalances(net), [
+      { fromUserId: 'friend', toUserId: 'me', amountPaise: 150000 },
+    ]);
+  });
+
+  it('after friend gives ₹1,500 cash -> settled (₹0.00), total still ₹3,000', () => {
+    const settlements = [
+      { from_user_id: 'friend', to_user_id: 'me', amount_paise: 150000, status: 'confirmed' },
+    ];
+    const net = balances.computeNetBalances({
+      memberIds: ['me', 'friend'],
+      expenses,
+      kittyContributions: [],
+      settlements,
+    });
+    const bd = balances.computeBalancesBreakdown({
+      memberIds: ['me', 'friend'],
+      expenses,
+      kittyContributions: [],
+      settlements,
+      balancesByUserId: net,
+      currentUserId: 'me',
+    });
+    assert.equal(bd.tripTotalPaise, 300000);
+    assert.deepEqual(net, { me: 0, friend: 0 });
+    assert.deepEqual(balances.simplifyBalances(net), []);
+  });
+
+  it('partial ₹500 cash -> friend owes ₹1,000, cancelling restores ₹1,500, total still ₹3,000', () => {
+    const partial = balances.computeNetBalances({
+      memberIds: ['me', 'friend'],
+      expenses,
+      kittyContributions: [],
+      settlements: [
+        { from_user_id: 'friend', to_user_id: 'me', amount_paise: 50000, status: 'confirmed' },
+      ],
+    });
+    assert.deepEqual(balances.simplifyBalances(partial), [
+      { fromUserId: 'friend', toUserId: 'me', amountPaise: 100000 },
+    ]);
+
+    const cancelled = balances.computeNetBalances({
+      memberIds: ['me', 'friend'],
+      expenses,
+      kittyContributions: [],
+      settlements: [
+        { from_user_id: 'friend', to_user_id: 'me', amount_paise: 50000, status: 'cancelled' },
+      ],
+    });
+    const bd = balances.computeBalancesBreakdown({
+      memberIds: ['me', 'friend'],
+      expenses,
+      kittyContributions: [],
+      settlements: [
+        { from_user_id: 'friend', to_user_id: 'me', amount_paise: 50000, status: 'cancelled' },
+      ],
+      balancesByUserId: cancelled,
+      currentUserId: 'me',
+    });
+    assert.equal(bd.tripTotalPaise, 300000);
+    assert.deepEqual(balances.simplifyBalances(cancelled), [
+      { fromUserId: 'friend', toUserId: 'me', amountPaise: 150000 },
+    ]);
+  });
+});

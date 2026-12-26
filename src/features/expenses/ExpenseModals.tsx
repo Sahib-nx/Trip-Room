@@ -13,6 +13,11 @@ import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
+import { computeNetBalances, simplifyBalances } from '@/features/balances/balances';
+import {
+  cancelRecordedCashSettlement,
+  recordSettlementReceived,
+} from '@/features/balances/settlementsApi';
 import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
 import { isLocalEntityId, makeLocalEntityId } from '@/features/offline/offlineQueueLogic';
 import type { TripMemberView } from '@/features/trips/tripsApi';
@@ -24,6 +29,7 @@ import type {
   ExpensePaymentSource,
   ExpenseSplitMode,
   KittyContributionRow,
+  SettlementRow,
   TripSplitStyle,
 } from '@/types/database';
 import {
@@ -42,17 +48,20 @@ import { FinanceHistoryList } from './FinanceHistoryList';
 import {
   computeEqualSplits,
   formatPaise,
-  getDefaultSplitMemberIds,
-  getSplitNoticeState,
   paiseToInputString,
   parseRupeesToPaise,
-  validateCustomSplits,
   validateExpenseTitle,
+  validatePartPayment,
   type SplitEntry,
 } from './money';
+import { savePendingPartPayment } from './pendingPartPaymentStorage';
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+export interface ExpenseSavedResult {
+  partPaymentWarning?: string;
 }
 
 export interface ExpenseFormModalProps {
@@ -61,12 +70,16 @@ export interface ExpenseFormModalProps {
   tripSplitStyle: TripSplitStyle;
   userId: string | null;
   members: TripMemberView[];
+  allExpenses: ExpenseWithSplits[];
+  allKittyContributions: KittyContributionRow[];
+  settlements: SettlementRow[];
   holderRemainingPaise: Record<string, number>;
   existingExpense: ExpenseWithSplits | null;
   isOffline: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (result?: ExpenseSavedResult) => void;
   onDeleted: (expense: ExpenseSnapshot) => void;
+  onLinkedPaymentCancelled: () => void;
 }
 
 export function ExpenseFormModal({
@@ -75,22 +88,34 @@ export function ExpenseFormModal({
   tripSplitStyle,
   userId,
   members,
+  allExpenses,
+  allKittyContributions,
+  settlements,
   holderRemainingPaise,
   existingExpense,
   isOffline,
   onClose,
   onSaved,
   onDeleted,
+  onLinkedPaymentCancelled,
 }: ExpenseFormModalProps) {
   const insets = useSafeAreaInsets();
   const { enqueue } = useOfflineQueue();
 
-  // Stable idempotency key reused across retries of a failed create!
+  // Stable idempotency key reused across retries of a failed create so the expense
+  // is NEVER created twice. The linked cash part payment derives `stl-part-${reqId}`.
   const clientRequestIdRef = useRef<string>(generateClientRequestId('exp'));
 
   const knownHolderIds = useMemo(
     () => Object.keys(holderRemainingPaise),
     [holderRemainingPaise]
+  );
+
+  const isEqualAllTrip = tripSplitStyle === 'equal_all';
+  const memberIds = useMemo(() => members.map((m) => m.user_id), [members]);
+  const otherMembers = useMemo(
+    () => members.filter((m) => m.user_id !== userId),
+    [members, userId]
   );
 
   const defaultPayerId =
@@ -101,7 +126,9 @@ export function ExpenseFormModal({
 
   const defaultKittyHolderId =
     existingExpense?.kitty_holder_id ??
-    (knownHolderIds.length === 1 ? knownHolderIds[0] : knownHolderIds[0] ?? userId ?? members[0]?.user_id ?? null);
+    (knownHolderIds.length === 1
+      ? knownHolderIds[0]
+      : knownHolderIds[0] ?? userId ?? members[0]?.user_id ?? null);
 
   const [expectedVersion, setExpectedVersion] = useState<number>(
     existingExpense?.version ?? 1
@@ -118,89 +145,172 @@ export function ExpenseFormModal({
   const [expenseDate, setExpenseDate] = useState(
     existingExpense?.expense_date ?? todayIso()
   );
-  const [splitMode, setSplitMode] = useState<ExpenseSplitMode>(
-    existingExpense?.split_mode ?? 'equal'
-  );
-  const isEqualAllTrip = tripSplitStyle === 'equal_all';
   const [isPersonal, setIsPersonal] = useState<boolean>(
     existingExpense?.is_personal ?? false
   );
-  const memberIds = useMemo(() => members.map((m) => m.user_id), [members]);
-  const splitTouchedRef = useRef(Boolean(existingExpense));
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    if (existingExpense) {
-      return existingExpense.splits.map((s) => s.user_id);
-    }
-    if (isEqualAllTrip) {
-      return members.map((m) => m.user_id);
-    }
-    return getDefaultSplitMemberIds({
-      paymentSource: 'member',
-      adderUserId: userId,
-      memberIds: members.map((m) => m.user_id),
-    });
-  });
-  const [customInputs, setCustomInputs] = useState<Record<string, string>>(() => {
-    const map: Record<string, string> = {};
-    if (existingExpense) {
-      for (const s of existingExpense.splits) {
-        map[s.user_id] = paiseToInputString(s.amount_paise);
-      }
-    }
-    return map;
-  });
+  // Optional "Someone already gave me part" (new expense I paid, online only, not personal)
+  const [partEnabled, setPartEnabled] = useState(false);
+  const [partMemberId, setPartMemberId] = useState<string | null>(
+    otherMembers.length === 1 ? otherMembers[0].user_id : null
+  );
+  const [partAmountInput, setPartAmountInput] = useState('');
+  const [overpaymentConfirmOpen, setOverpaymentConfirmOpen] = useState(false);
+
+  // Linked confirmed cash payment cancel state (editing/deleting an existing expense)
+  const [confirmCancelLinked, setConfirmCancelLinked] = useState<SettlementRow | null>(null);
+  const [cancellingLinkedId, setCancellingLinkedId] = useState<string | null>(null);
+  const [linkedInfo, setLinkedInfo] = useState<string | null>(null);
 
   const [formError, setFormError] = useState<string | null>(null);
   const [conflictSnapshot, setConflictSnapshot] = useState<ExpenseSnapshot | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const isDirty = Boolean(title.trim() || amountInput.trim());
+  const isDirty = Boolean(title.trim() || amountInput.trim() || partAmountInput.trim());
   useTrackUnsavedChanges('expense-form', visible && isDirty);
 
   const parsedAmount = parseRupeesToPaise(amountInput);
+  const parsedPartAmount = parseRupeesToPaise(partAmountInput);
 
-  const effectiveSplitIds = useMemo(() => {
-    if (isPersonal && paymentSource === 'member') {
-      return paidBy ? [paidBy] : [];
-    }
-    if (isEqualAllTrip && splitMode === 'equal') {
-      return memberIds;
-    }
-    return selectedIds;
-  }, [isPersonal, paymentSource, paidBy, isEqualAllTrip, splitMode, memberIds, selectedIds]);
-
-  const equalSplits = useMemo(
-    () => (parsedAmount ? computeEqualSplits(parsedAmount, effectiveSplitIds) : []),
-    [parsedAmount, effectiveSplitIds]
+  const isLegacyCustomExpense = Boolean(
+    existingExpense && !isEqualAllTrip && existingExpense.split_mode === 'custom'
+  );
+  const isLegacyEqualExpense = Boolean(
+    existingExpense && !isEqualAllTrip && existingExpense.split_mode === 'equal'
   );
 
-  const customSplitsData = useMemo(() => {
-    const entries: SplitEntry[] = [];
-    let hasInvalidField = false;
-    for (const id of selectedIds) {
-      const val = parseRupeesToPaise(customInputs[id] ?? '0', { allowZero: true });
-      if (val === null) {
-        hasInvalidField = true;
-      } else {
-        entries.push({ user_id: id, amount_paise: val });
-      }
-    }
-    return { entries, hasInvalidField };
-  }, [selectedIds, customInputs]);
+  const canOfferPartPayment = Boolean(
+    !existingExpense &&
+      paymentSource === 'member' &&
+      userId &&
+      paidBy === userId &&
+      !isPersonal &&
+      otherMembers.length > 0
+  );
 
-  const customValidation = useMemo(() => {
-    if (splitMode !== 'custom' || !parsedAmount) return null;
-    if (customSplitsData.hasInvalidField) {
+  const effectivePartEnabled = canOfferPartPayment && partEnabled && !isOffline;
+
+  // Keep linked confirmed cash settlements visible on edit/delete.
+  const linkedConfirmedPayments = useMemo(() => {
+    if (!existingExpense) return [];
+    return settlements.filter(
+      (s) => s.related_expense_id === existingExpense.id && s.status === 'confirmed'
+    );
+  }, [existingExpense, settlements]);
+
+  // Split calculation strictly preserves legacy 'per_expense' existing expenses.
+  const finalSplitsInfo = useMemo<{
+    splitMode: ExpenseSplitMode;
+    splits: SplitEntry[];
+    legacyAmountLockedError: string | null;
+  }>(() => {
+    if (!parsedAmount) {
+      return { splitMode: 'equal', splits: [], legacyAmountLockedError: null };
+    }
+    if (paymentSource === 'member' && isPersonal) {
       return {
-        valid: false,
-        sumPaise: 0,
-        differencePaise: parsedAmount,
-        error: 'Enter valid rupee amounts (max 2 decimal places) for every selected member.',
+        splitMode: 'equal',
+        splits: paidBy ? [{ user_id: paidBy, amount_paise: parsedAmount }] : [],
+        legacyAmountLockedError: null,
       };
     }
-    return validateCustomSplits(parsedAmount, customSplitsData.entries);
-  }, [splitMode, parsedAmount, customSplitsData]);
+    if (existingExpense && isLegacyCustomExpense) {
+      if (parsedAmount !== existingExpense.amount_paise) {
+        return {
+          splitMode: 'custom',
+          splits: existingExpense.splits.map((s) => ({
+            user_id: s.user_id,
+            amount_paise: s.amount_paise,
+          })),
+          legacyAmountLockedError: `This older expense uses a custom split totalling ${formatPaise(existingExpense.amount_paise)}. Keep that amount to preserve its saved shares.`,
+        };
+      }
+      return {
+        splitMode: 'custom',
+        splits: existingExpense.splits.map((s) => ({
+          user_id: s.user_id,
+          amount_paise: s.amount_paise,
+        })),
+        legacyAmountLockedError: null,
+      };
+    }
+    if (existingExpense && isLegacyEqualExpense) {
+      // Preserve the exact saved participant list on legacy 'per_expense' trips.
+      const savedIds = existingExpense.splits.map((s) => s.user_id);
+      return {
+        splitMode: 'equal',
+        splits: computeEqualSplits(parsedAmount, savedIds.length > 0 ? savedIds : memberIds),
+        legacyAmountLockedError: null,
+      };
+    }
+    // All equal_all trips (and new expenses) split equally across all current trip members.
+    return {
+      splitMode: 'equal',
+      splits: computeEqualSplits(parsedAmount, memberIds),
+      legacyAmountLockedError: null,
+    };
+  }, [
+    parsedAmount,
+    paymentSource,
+    isPersonal,
+    paidBy,
+    existingExpense,
+    isLegacyCustomExpense,
+    isLegacyEqualExpense,
+    memberIds,
+  ]);
+
+  // Projected amount the selected member will owe me AFTER this expense (before part payment).
+  const projectedMemberOwesMePaise = useMemo(() => {
+    if (!effectivePartEnabled || !partMemberId || !userId || !parsedAmount) return 0;
+    const projectedExpenses = [
+      ...allExpenses,
+      {
+        amount_paise: parsedAmount,
+        payment_source: 'member' as const,
+        paid_by: userId,
+        kitty_holder_id: null,
+        deleted_at: null,
+        splits: finalSplitsInfo.splits,
+      },
+    ];
+    const netMap = computeNetBalances({
+      memberIds,
+      expenses: projectedExpenses,
+      kittyContributions: allKittyContributions,
+      settlements,
+    });
+    const transfers = simplifyBalances(netMap);
+    const directTransfer = transfers.find(
+      (t) => t.fromUserId === partMemberId && t.toUserId === userId
+    );
+    if (directTransfer) return directTransfer.amountPaise;
+    const memberNet = netMap[partMemberId] ?? 0;
+    const myNet = netMap[userId] ?? 0;
+    if (memberNet < 0 && myNet > 0) {
+      return Math.min(-memberNet, myNet);
+    }
+    return 0;
+  }, [
+    effectivePartEnabled,
+    partMemberId,
+    userId,
+    parsedAmount,
+    allExpenses,
+    finalSplitsInfo.splits,
+    memberIds,
+    allKittyContributions,
+    settlements,
+  ]);
+
+  const isPartOverpayment = Boolean(
+    effectivePartEnabled &&
+      partMemberId &&
+      parsedPartAmount !== null &&
+      parsedAmount !== null &&
+      parsedPartAmount <= parsedAmount &&
+      parsedPartAmount > projectedMemberOwesMePaise
+  );
 
   // Kitty negative balance warning (adjusting back old amount if editing same holder)
   const projectedHolderBalancePaise = useMemo(() => {
@@ -215,42 +325,22 @@ export function ExpenseFormModal({
     return current + oldSameHolder - parsedAmount;
   }, [paymentSource, kittyHolderId, parsedAmount, holderRemainingPaise, existingExpense]);
 
-  const splitNotice = useMemo(
-    () =>
-      getSplitNoticeState({
-        selectedIds: effectiveSplitIds,
-        adderUserId: userId,
-        paymentSource,
-        paidBy,
-      }),
-    [effectiveSplitIds, userId, paymentSource, paidBy]
-  );
-
   const memberName = (id: string) =>
     members.find((m) => m.user_id === id)?.display_name ?? 'Member';
 
   function handlePaymentSourceChange(nextSource: ExpensePaymentSource) {
     setPaymentSource(nextSource);
     if (nextSource === 'kitty') {
-      // Fix #3: Kitty expenses can never be marked personal.
       setIsPersonal(false);
-    }
-    if (!existingExpense && !splitTouchedRef.current) {
-      setSelectedIds(
-        getDefaultSplitMemberIds({
-          paymentSource: isEqualAllTrip ? 'kitty' : nextSource,
-          adderUserId: userId,
-          memberIds,
-        })
-      );
+      setPartEnabled(false);
     }
   }
 
-  function toggleMember(id: string) {
-    splitTouchedRef.current = true;
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+  function handlePaidByChange(nextPaidBy: string) {
+    setPaidBy(nextPaidBy);
+    if (nextPaidBy !== userId) {
+      setPartEnabled(false);
+    }
   }
 
   function applyLatestSnapshot(latest: ExpenseSnapshot) {
@@ -261,66 +351,70 @@ export function ExpenseFormModal({
     setPaidBy(latest.paid_by);
     setKittyHolderId(latest.kitty_holder_id);
     setExpenseDate(latest.expense_date);
-    setSplitMode(latest.split_mode);
     setIsPersonal(Boolean(latest.is_personal));
-    setSelectedIds(latest.splits.map((s) => s.user_id));
-    splitTouchedRef.current = true;
-    const map: Record<string, string> = {};
-    for (const s of latest.splits) {
-      map[s.user_id] = paiseToInputString(s.amount_paise);
-    }
-    setCustomInputs(map);
     setConflictSnapshot(null);
     setFormError(null);
   }
 
-  async function handleSave() {
+  function validateForm(): string | null {
+    const tErr = validateExpenseTitle(title);
+    if (tErr) return tErr;
+    if (!parsedAmount) {
+      return 'Enter a valid amount greater than ₹0.00 (max 2 decimal places).';
+    }
+    const dErr = validateTripDate(expenseDate, 'Expense date');
+    if (dErr) return dErr;
+    if (finalSplitsInfo.legacyAmountLockedError) {
+      return finalSplitsInfo.legacyAmountLockedError;
+    }
+    if (finalSplitsInfo.splits.length === 0) {
+      return 'Add at least one trip member before saving an expense.';
+    }
+    if (paymentSource === 'member' && !paidBy) {
+      return 'Select who paid for this expense.';
+    }
+    if (paymentSource === 'kitty' && !kittyHolderId) {
+      return 'Select which kitty holder paid for this expense.';
+    }
+    if (canOfferPartPayment && partEnabled) {
+      const partCheck = validatePartPayment({
+        enabled: true,
+        memberId: partMemberId,
+        partAmountPaise: parsedPartAmount,
+        expenseAmountPaise: parsedAmount,
+        payerUserId: paidBy,
+        currentUserId: userId,
+        isPersonal,
+        paymentSource,
+        isOffline,
+      });
+      if (!partCheck.valid) {
+        return partCheck.error;
+      }
+    }
+    return null;
+  }
+
+  async function executeSave(skipOverpaymentCheck: boolean) {
     if (isSaving) return;
     setFormError(null);
     setConflictSnapshot(null);
 
-    const tErr = validateExpenseTitle(title);
-    if (tErr) {
-      setFormError(tErr);
+    const validationError = validateForm();
+    if (validationError) {
+      setFormError(validationError);
       return;
     }
-    if (!parsedAmount) {
-      setFormError('Enter a valid amount greater than ₹0.00 (max 2 decimal places).');
-      return;
-    }
-    const dErr = validateTripDate(expenseDate, 'Expense date');
-    if (dErr) {
-      setFormError(dErr);
-      return;
-    }
-    if (effectiveSplitIds.length === 0) {
-      setFormError('Select at least one member to split this expense.');
-      return;
-    }
-    if (paymentSource === 'member' && !paidBy) {
-      setFormError('Select who paid for this expense.');
-      return;
-    }
-    if (paymentSource === 'kitty' && !kittyHolderId) {
-      setFormError('Select which kitty holder paid for this expense.');
+    if (!parsedAmount) return;
+
+    if (!skipOverpaymentCheck && isPartOverpayment) {
+      setOverpaymentConfirmOpen(true);
       return;
     }
 
     const effectivePersonal = paymentSource === 'member' && isPersonal;
-    const effectiveMode: ExpenseSplitMode = effectivePersonal ? 'equal' : splitMode;
-
-    let finalSplits: SplitEntry[];
-    if (effectivePersonal) {
-      finalSplits = [{ user_id: paidBy!, amount_paise: parsedAmount }];
-    } else if (effectiveMode === 'equal') {
-      finalSplits = equalSplits;
-    } else {
-      if (!customValidation?.valid) {
-        setFormError(customValidation?.error ?? 'Fix custom split amounts.');
-        return;
-      }
-      finalSplits = customSplitsData.entries;
-    }
+    const effectiveMode = finalSplitsInfo.splitMode;
+    const finalSplits = finalSplitsInfo.splits;
 
     setIsSaving(true);
     try {
@@ -364,6 +458,7 @@ export function ExpenseFormModal({
         return;
       }
 
+      const expenseReqId = clientRequestIdRef.current;
       const outcome = existingExpense
         ? await updateExpense({
             expenseId: existingExpense.id,
@@ -390,24 +485,117 @@ export function ExpenseFormModal({
             splitMode: effectiveMode,
             isPersonal: effectivePersonal,
             splits: finalSplits,
-            clientRequestId: clientRequestIdRef.current,
+            clientRequestId: expenseReqId,
             isOffline,
           });
 
-      if (outcome.ok) {
-        clientRequestIdRef.current = generateClientRequestId('exp');
-        onSaved();
-      } else if (outcome.errorCode === 'VERSION_CONFLICT' && 'latest' in outcome) {
-        setConflictSnapshot(outcome.latest);
+      if (!outcome.ok) {
+        if (outcome.errorCode === 'VERSION_CONFLICT' && 'latest' in outcome) {
+          setConflictSnapshot(outcome.latest);
+        }
         setFormError(outcome.message);
-      } else {
-        setFormError(outcome.message);
+        return;
       }
+
+      // Expense is saved on the server! Rotate key immediately so a future create never collides.
+      if (!existingExpense) {
+        clientRequestIdRef.current = generateClientRequestId('exp');
+      }
+
+      // Optionally record the linked confirmed cash part payment (new expense I paid, online only).
+      if (
+        !existingExpense &&
+        effectivePartEnabled &&
+        partMemberId &&
+        parsedPartAmount &&
+        userId
+      ) {
+        const partReqId = `stl-part-${expenseReqId}`;
+        const fromName = memberName(partMemberId);
+        const noteText = `Part payment for ${outcome.expense.title}`.slice(0, 120);
+        try {
+          const payOutcome = await recordSettlementReceived({
+            tripId,
+            fromUserId: partMemberId,
+            amountPaise: parsedPartAmount,
+            note: noteText,
+            clientRequestId: partReqId,
+            relatedExpenseId: outcome.expense.id,
+            isOffline: false,
+          });
+
+          if (!payOutcome.ok) {
+            await savePendingPartPayment({
+              id: partReqId,
+              userId,
+              tripId,
+              expenseId: outcome.expense.id,
+              expenseTitle: outcome.expense.title,
+              fromUserId: partMemberId,
+              fromUserName: fromName,
+              amountPaise: parsedPartAmount,
+              clientRequestId: partReqId,
+              lastError: payOutcome.message,
+            });
+            onSaved({
+              partPaymentWarning: `Expense saved, but the ${formatPaise(parsedPartAmount)} cash payment from ${fromName} did not save (${payOutcome.message}). Tap Retry payment to save only the payment.`,
+            });
+            return;
+          }
+        } catch (payErr) {
+          const errMsg = normalizeError(payErr, { isOffline }).userMessage;
+          await savePendingPartPayment({
+            id: partReqId,
+            userId,
+            tripId,
+            expenseId: outcome.expense.id,
+            expenseTitle: outcome.expense.title,
+            fromUserId: partMemberId,
+            fromUserName: fromName,
+            amountPaise: parsedPartAmount,
+            clientRequestId: partReqId,
+            lastError: errMsg,
+          });
+          onSaved({
+            partPaymentWarning: `Expense saved, but the ${formatPaise(parsedPartAmount)} cash payment from ${fromName} did not save (${errMsg}). Tap Retry payment to save only the payment.`,
+          });
+          return;
+        }
+      }
+
+      onSaved();
     } catch (err) {
       // NOTE: clientRequestIdRef is intentionally NOT rotated here so retries reuse it!
       setFormError(normalizeError(err, { isOffline }).userMessage);
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function handleCancelLinkedPayment() {
+    if (!confirmCancelLinked || cancellingLinkedId || isOffline) return;
+    const target = confirmCancelLinked;
+    setConfirmCancelLinked(null);
+    setFormError(null);
+    setLinkedInfo(null);
+    setCancellingLinkedId(target.id);
+    try {
+      const outcome = await cancelRecordedCashSettlement({
+        settlementId: target.id,
+        isOffline,
+      });
+      if (!outcome.ok) {
+        setFormError(outcome.message);
+      } else {
+        setLinkedInfo(
+          `Cancelled the ${formatPaise(target.amount_paise)} recorded cash payment from ${memberName(target.from_user_id)}.`
+        );
+        onLinkedPaymentCancelled();
+      }
+    } catch (err) {
+      setFormError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setCancellingLinkedId(null);
     }
   }
 
@@ -497,6 +685,10 @@ export function ExpenseFormModal({
             />
           ) : null}
 
+          {linkedInfo ? (
+            <StatusBanner tone="primary" title="Payment cancelled" message={linkedInfo} />
+          ) : null}
+
           {conflictSnapshot ? (
             <View className="gap-0.5 rounded-lg border border-owed bg-background p-3">
               <Text variant="label" className="text-owed">
@@ -510,6 +702,46 @@ export function ExpenseFormModal({
           ) : null}
 
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 pb-3">
+            {/* Notice for linked confirmed cash payments when editing/deleting */}
+            {linkedConfirmedPayments.length > 0 ? (
+              <View className="gap-2.5 rounded-xl border border-owed bg-background p-3.5">
+                <Text variant="label" className="text-owed">
+                  Recorded cash payment stays
+                </Text>
+                <Text variant="muted">
+                  Editing or deleting this expense does not remove the payment recorded with it. Cancel it below if needed.
+                </Text>
+                {linkedConfirmedPayments.map((st) => {
+                  const canCancel =
+                    Boolean(userId) && st.created_by === userId && st.to_user_id === userId;
+                  return (
+                    <View
+                      key={st.id}
+                      className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border pt-2"
+                    >
+                      <Text
+                        variant="label"
+                        className="flex-shrink"
+                        style={{ fontVariant: ['tabular-nums'] }}
+                      >
+                        {memberName(st.from_user_id)} gave {memberName(st.to_user_id)}{' '}
+                        {formatPaise(st.amount_paise)}
+                      </Text>
+                      {canCancel ? (
+                        <Button
+                          label="Cancel payment"
+                          variant="destructive"
+                          loading={cancellingLinkedId === st.id}
+                          disabled={Boolean(cancellingLinkedId) || isOffline || isSaving}
+                          onPress={() => setConfirmCancelLinked(st)}
+                        />
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
+
             <Input
               label="Title"
               value={title}
@@ -584,9 +816,9 @@ export function ExpenseFormModal({
                         key={m.user_id}
                         accessibilityRole="radio"
                         accessibilityState={{ selected }}
-                        onPress={() => setPaidBy(m.user_id)}
+                        onPress={() => handlePaidByChange(m.user_id)}
                         className={cn(
-                          'min-h-12 items-center justify-center rounded-lg border px-3.5',
+                          'min-h-12 items-center justify-center rounded-lg border px-3.5 py-2',
                           selected ? 'border-primary bg-primary' : 'border-input bg-card'
                         )}
                       >
@@ -594,28 +826,12 @@ export function ExpenseFormModal({
                           variant="label"
                           className={selected ? 'text-primary-foreground' : 'text-foreground'}
                         >
-                          {m.display_name}
+                          {m.user_id === userId ? `${m.display_name} (You)` : m.display_name}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
-
-                {splitNotice.differentPayer && paidBy ? (
-                  <StatusBanner
-                    tone="owed"
-                    title={
-                      splitNotice.createsDebt
-                        ? 'This will create a debt'
-                        : 'Different payer selected'
-                    }
-                    message={
-                      splitNotice.createsDebt
-                        ? `You are adding an expense paid by ${memberName(paidBy)}. Other selected members will owe ${memberName(paidBy)}.`
-                        : `${memberName(paidBy)} is set as payer instead of you. Splitting with others (including you) will create a debt to ${memberName(paidBy)}.`
-                    }
-                  />
-                ) : null}
               </View>
             ) : (
               <View className="gap-2">
@@ -656,8 +872,8 @@ export function ExpenseFormModal({
               </View>
             )}
 
-            {/* Personal switch on equal_all trips (disabled/hidden for kitty) */}
-            {paymentSource === 'member' && (isEqualAllTrip || isPersonal) ? (
+            {/* Personal, don't split switch (default off; hidden for kitty) */}
+            {paymentSource === 'member' ? (
               <Pressable
                 accessibilityRole="switch"
                 accessibilityLabel="Personal, don't split"
@@ -665,7 +881,7 @@ export function ExpenseFormModal({
                 onPress={() => {
                   const next = !isPersonal;
                   setIsPersonal(next);
-                  if (next) setSplitMode('equal');
+                  if (next) setPartEnabled(false);
                 }}
                 className={cn(
                   'min-h-12 flex-row items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5',
@@ -677,7 +893,7 @@ export function ExpenseFormModal({
                   <Text variant="muted">
                     {isPersonal
                       ? 'Assigned 100% to the payer. Excluded from shared balances.'
-                      : 'Off — split equally across all trip members.'}
+                      : 'Off — shared equally in Balances.'}
                   </Text>
                 </View>
                 <View
@@ -694,150 +910,128 @@ export function ExpenseFormModal({
                   </Text>
                 </View>
               </Pressable>
-            ) : paymentSource === 'kitty' && isEqualAllTrip ? (
+            ) : (
               <Text variant="muted">
-                Kitty expenses are shared across all members and can&apos;t be marked personal.
+                Kitty expenses are shared equally across all members and can&apos;t be marked personal.
               </Text>
-            ) : null}
+            )}
 
-            {/* Split mode (hidden for personal expenses; hidden on equal_all unless editing custom) */}
-            {!isPersonal && (!isEqualAllTrip || splitMode === 'custom') ? (
-              <View className="gap-2">
-                <Text variant="label">Split mode</Text>
-                <View className="flex-row gap-2 rounded-lg bg-muted p-1">
-                  {(
-                    [
-                      { value: 'equal', label: 'Equal' },
-                      { value: 'custom', label: 'Custom amounts' },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = splitMode === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        onPress={() => setSplitMode(opt.value)}
-                        className={cn(
-                          'min-h-12 flex-1 items-center justify-center rounded-md px-2',
-                          selected ? 'bg-primary' : 'bg-transparent'
-                        )}
-                      >
-                        <Text
-                          variant="label"
-                          className={selected ? 'text-primary-foreground' : 'text-foreground'}
-                        >
-                          {opt.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+            {/* Concise read-only split summary (no "Split among" or custom inputs) */}
+            {!isPersonal && finalSplitsInfo.splits.length > 0 ? (
+              <View className="gap-1 rounded-lg bg-muted p-3">
+                <Text variant="label" className="text-foreground">
+                  {isLegacyCustomExpense
+                    ? 'Saved custom split (older trip — kept unchanged)'
+                    : isLegacyEqualExpense
+                      ? `Split equally among ${finalSplitsInfo.splits.length} saved member${finalSplitsInfo.splits.length === 1 ? '' : 's'}`
+                      : `Split equally across all ${finalSplitsInfo.splits.length} member${finalSplitsInfo.splits.length === 1 ? '' : 's'}`}
+                </Text>
+                {finalSplitsInfo.legacyAmountLockedError ? (
+                  <Text variant="muted" className="text-owed">
+                    {finalSplitsInfo.legacyAmountLockedError}
+                  </Text>
+                ) : (
+                  <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                    {isLegacyCustomExpense
+                      ? finalSplitsInfo.splits
+                          .map((s) => `${memberName(s.user_id)}: ${formatPaise(s.amount_paise)}`)
+                          .join(' · ')
+                      : `Share per person: ${formatPaise(finalSplitsInfo.splits[0].amount_paise)}${finalSplitsInfo.splits.length > 1 && parsedAmount && parsedAmount % finalSplitsInfo.splits.length !== 0 ? ' (leftover paise +₹0.01 in fixed order)' : ''}`}
+                  </Text>
+                )}
               </View>
             ) : null}
 
-            {/* Selected members & split preview */}
-            <View className="gap-2">
-              <Text variant="label">
-                {isPersonal
-                  ? 'Personal expense (not split)'
-                  : isEqualAllTrip && splitMode === 'equal'
-                    ? `Shared equally among all ${members.length} members`
-                    : `Split among (${selectedIds.length})`}
-              </Text>
-
-              {!isPersonal && (!isEqualAllTrip || splitMode === 'custom') ? (
-                <View className="flex-row flex-wrap gap-2">
-                  {members.map((m) => {
-                    const selected = selectedIds.includes(m.user_id);
-                    return (
-                      <Pressable
-                        key={m.user_id}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: selected }}
-                        onPress={() => toggleMember(m.user_id)}
-                        className={cn(
-                          'min-h-12 items-center justify-center rounded-lg border px-3.5',
-                          selected ? 'border-primary bg-primary' : 'border-input bg-card'
-                        )}
-                      >
-                        <Text
-                          variant="label"
-                          className={selected ? 'text-primary-foreground' : 'text-foreground'}
-                        >
-                          {m.display_name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
-
-              {!isPersonal && splitNotice.soloKind === 'only_you' ? (
-                <Text variant="muted" className="text-owed">
-                  Only you, not shared. Tap other members above to split.
-                </Text>
-              ) : !isPersonal && splitNotice.soloKind === 'only_other' && splitNotice.soloMemberId ? (
-                <Text variant="muted" className="text-owed">
-                  Only {memberName(splitNotice.soloMemberId)}, not shared. Tap other members above to split.
-                </Text>
-              ) : null}
-
-              {(isPersonal || splitMode === 'equal') && equalSplits.length > 0 ? (
-                <View className="gap-1 rounded-lg bg-muted p-3">
-                  {equalSplits.length > 1 ? (
-                    <Text variant="muted">
-                      Leftover paise are assigned +₹0.01 in fixed member order.
+            {/* Optional "Someone already gave me part" — new expense I paid, online only, not personal */}
+            {canOfferPartPayment ? (
+              <View className="gap-3 rounded-xl border border-border bg-background p-3.5">
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityLabel="Someone already gave me part"
+                  accessibilityState={{ checked: effectivePartEnabled, disabled: isOffline }}
+                  disabled={isOffline}
+                  onPress={() => setPartEnabled((prev) => !prev)}
+                  className="min-h-12 flex-row items-center justify-between gap-3"
+                >
+                  <View className="flex-1 gap-0.5">
+                    <Text variant="label" className={isOffline ? 'text-muted-foreground' : 'text-foreground'}>
+                      Someone already gave me part
                     </Text>
-                  ) : null}
-                  {equalSplits.map((s) => (
-                    <View key={s.user_id} className="flex-row justify-between">
-                      <Text variant="label">{memberName(s.user_id)}</Text>
-                      <Text
-                        variant="label"
-                        style={{ fontVariant: ['tabular-nums'] }}
-                      >
-                        {formatPaise(s.amount_paise)}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-
-              {splitMode === 'custom' && selectedIds.length > 0 ? (
-                <View className="gap-2 rounded-lg bg-muted p-3">
-                  {selectedIds.map((id) => (
-                    <Input
-                      key={id}
-                      label={`${memberName(id)} (₹)`}
-                      value={customInputs[id] ?? ''}
-                      onChangeText={(val) =>
-                        setCustomInputs((prev) => ({
-                          ...prev,
-                          [id]: val.replace(/[^\d.]/g, ''),
-                        }))
+                    <Text variant="muted">
+                      {isOffline
+                        ? 'Recording cash received is available when online.'
+                        : 'Optional — records a confirmed cash payment received by you. Does not change total spent.'}
+                    </Text>
+                  </View>
+                  <View
+                    className={cn(
+                      'rounded-md px-2.5 py-1',
+                      effectivePartEnabled ? 'bg-primary' : 'bg-muted'
+                    )}
+                  >
+                    <Text
+                      variant="mono"
+                      className={
+                        effectivePartEnabled
+                          ? 'text-primary-foreground'
+                          : 'text-muted-foreground'
                       }
+                    >
+                      {effectivePartEnabled ? 'ON' : 'OFF'}
+                    </Text>
+                  </View>
+                </Pressable>
+
+                {effectivePartEnabled ? (
+                  <View className="gap-3 border-t border-border pt-3">
+                    <View className="gap-2">
+                      <Text variant="label">Who gave you cash?</Text>
+                      <View className="flex-row flex-wrap gap-2">
+                        {otherMembers.map((m) => {
+                          const selected = partMemberId === m.user_id;
+                          return (
+                            <Pressable
+                              key={m.user_id}
+                              accessibilityRole="radio"
+                              accessibilityState={{ selected }}
+                              onPress={() => setPartMemberId(m.user_id)}
+                              className={cn(
+                                'min-h-12 items-center justify-center rounded-lg border px-3.5 py-2',
+                                selected ? 'border-primary bg-primary' : 'border-input bg-card'
+                              )}
+                            >
+                              <Text
+                                variant="label"
+                                className={selected ? 'text-primary-foreground' : 'text-foreground'}
+                              >
+                                {m.display_name}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    <Input
+                      label="Amount they gave you (₹)"
+                      value={partAmountInput}
+                      onChangeText={(val) => setPartAmountInput(val.replace(/[^\d.]/g, ''))}
                       keyboardType="decimal-pad"
                       placeholder="0.00"
                       editable={!isSaving}
                     />
-                  ))}
-                  {customValidation ? (
-                    <Text
-                      className={cn(
-                        'text-sm font-semibold',
-                        customValidation.valid ? 'text-primary' : 'text-owed'
-                      )}
-                      style={{ fontVariant: ['tabular-nums'] }}
-                    >
-                      {customValidation.valid
-                        ? 'Balanced: ₹0.00 left'
-                        : customValidation.error}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
+
+                    {isPartOverpayment && partMemberId && parsedPartAmount !== null ? (
+                      <StatusBanner
+                        tone="owed"
+                        title="More than they currently owe you"
+                        message={`${memberName(partMemberId)} will owe you ${formatPaise(projectedMemberOwesMePaise)} after this expense, so ${formatPaise(parsedPartAmount)} is more than their balance. We will ask you to confirm before saving.`}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
 
             {existingExpense && !isLocalEntityId(existingExpense.id) ? (
               <FinanceHistoryList entityType="expense" entityId={existingExpense.id} />
@@ -857,7 +1051,7 @@ export function ExpenseFormModal({
               }
               size="lg"
               loading={isSaving}
-              onPress={handleSave}
+              onPress={() => void executeSave(false)}
             />
             {existingExpense ? (
               <View className="flex-row gap-2">
@@ -887,6 +1081,83 @@ export function ExpenseFormModal({
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      {/* Confirm overpayment modal */}
+      <Modal
+        visible={overpaymentConfirmOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setOverpaymentConfirmOpen(false)}
+      >
+        <View className="flex-1 justify-center bg-black/50 px-5">
+          <View
+            accessibilityViewIsModal
+            className="gap-4 rounded-2xl border border-border bg-card p-5"
+          >
+            <Text variant="heading">Record more than owed?</Text>
+            <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+              {partMemberId && parsedPartAmount !== null
+                ? `After this expense, ${memberName(partMemberId)} owes you ${formatPaise(projectedMemberOwesMePaise)}. Recording ${formatPaise(parsedPartAmount)} received will mean you owe them ${formatPaise(parsedPartAmount - projectedMemberOwesMePaise)}.`
+                : ''}
+            </Text>
+            <View className="flex-row gap-2.5">
+              <Button
+                label="Go back"
+                variant="secondary"
+                onPress={() => setOverpaymentConfirmOpen(false)}
+                className="flex-1"
+              />
+              <Button
+                label="Save anyway"
+                variant="owed"
+                onPress={() => {
+                  setOverpaymentConfirmOpen(false);
+                  void executeSave(true);
+                }}
+                className="flex-1"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Confirm cancelling linked recorded cash payment */}
+      <Modal
+        visible={Boolean(confirmCancelLinked)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setConfirmCancelLinked(null)}
+      >
+        <View className="flex-1 justify-center bg-black/50 px-5">
+          <View
+            accessibilityViewIsModal
+            className="gap-4 rounded-2xl border border-border bg-card p-5"
+          >
+            <Text variant="heading">Cancel recorded payment?</Text>
+            <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+              {confirmCancelLinked
+                ? `This cancels the ${formatPaise(confirmCancelLinked.amount_paise)} cash payment recorded from ${memberName(confirmCancelLinked.from_user_id)} and recalculates balances.`
+                : ''}
+            </Text>
+            <View className="flex-row gap-2.5">
+              <Button
+                label="Keep payment"
+                variant="secondary"
+                onPress={() => setConfirmCancelLinked(null)}
+                className="flex-1"
+              />
+              <Button
+                label="Cancel payment"
+                variant="destructive"
+                onPress={() => void handleCancelLinkedPayment()}
+                className="flex-1"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Modal>
   );
 }

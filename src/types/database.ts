@@ -32,6 +32,7 @@ export type SettlementRow = {
   amount_paise: number;
   status: SettlementStatus;
   note: string | null;
+  related_expense_id: string | null;
   client_request_id: string | null;
   created_by: string;
   responded_by: string | null;
@@ -575,7 +576,12 @@ export type Database = {
           p_amount_paise: number;
           p_note?: string | null;
           p_client_request_id?: string | null;
+          p_related_expense_id?: string | null;
         };
+        Returns: Json;
+      };
+      cancel_recorded_cash_settlement: {
+        Args: { p_settlement_id: string };
         Returns: Json;
       };
       respond_to_settlement: {

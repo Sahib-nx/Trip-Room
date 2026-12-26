@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import type { SettlementRow, SettlementStatus, TripRow } from '@/types/database';
 
 const SETTLEMENT_COLUMNS =
-  'id, trip_id, from_user_id, to_user_id, amount_paise, status, note, client_request_id, created_by, responded_by, responded_at, created_at, updated_at';
+  'id, trip_id, from_user_id, to_user_id, amount_paise, status, note, related_expense_id, client_request_id, created_by, responded_by, responded_at, created_at, updated_at';
 
 export interface SettlementSnapshot {
   id: string;
@@ -54,6 +54,14 @@ function mapSettlementError(code: string): string {
       return 'Only the receiver can confirm or reject this payment.';
     case 'NOT_PAYER':
       return 'Only the payer can cancel this pending payment.';
+    case 'NOT_RECORDED_BY_RECEIVER':
+      return 'Only the receiver who recorded this cash payment can cancel it.';
+    case 'PART_EXCEEDS_EXPENSE':
+      return 'The amount received cannot be more than the expense amount.';
+    case 'NOT_EXPENSE_PAYER':
+      return 'You can only link a received cash payment to an expense you paid.';
+    case 'EXPENSE_NOT_FOUND':
+      return 'The linked expense could not be found.';
     case 'INVALID_STATUS':
       return 'This payment was already updated by someone else.';
     case 'INVALID_AMOUNT':
@@ -162,6 +170,7 @@ export async function recordSettlementReceived(input: {
   amountPaise: number;
   note?: string;
   clientRequestId: string;
+  relatedExpenseId?: string | null;
   isOffline: boolean;
 }): Promise<SettlementMutationOutcome> {
   if (input.isOffline) {
@@ -178,6 +187,29 @@ export async function recordSettlementReceived(input: {
     p_amount_paise: input.amountPaise,
     p_note: input.note?.trim() || null,
     p_client_request_id: input.clientRequestId,
+    p_related_expense_id: input.relatedExpenseId ?? null,
+  });
+  if (error) throw normalizeError(error, { isOffline: input.isOffline });
+  return parseSettlementOutcome(data);
+}
+
+/**
+ * Strictly receiver-only: cancel a confirmed cash payment that the caller recorded.
+ */
+export async function cancelRecordedCashSettlement(input: {
+  settlementId: string;
+  isOffline: boolean;
+}): Promise<SettlementMutationOutcome> {
+  if (input.isOffline) {
+    throw new AppError({
+      kind: 'offline',
+      userMessage: 'You are offline. Reconnect to cancel this recorded payment.',
+      retryable: false,
+    });
+  }
+  const client = requireClient();
+  const { data, error } = await client.rpc('cancel_recorded_cash_settlement', {
+    p_settlement_id: input.settlementId,
   });
   if (error) throw normalizeError(error, { isOffline: input.isOffline });
   return parseSettlementOutcome(data);

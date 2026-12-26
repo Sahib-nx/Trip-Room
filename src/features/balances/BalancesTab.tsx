@@ -26,6 +26,8 @@ import {
   parseRupeesToPaise,
 } from '@/features/expenses/money';
 import { useTripExpenses, useTripKittyContributions } from '@/features/expenses/useExpenses';
+import { usePendingPartPayments } from '@/features/expenses/usePendingPartPayments';
+import type { PendingPartPayment } from '@/features/expenses/pendingPartPaymentStorage';
 import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
 import {
   applyExpensesQueueOverlay,
@@ -55,6 +57,7 @@ import {
   type CoveredTransfer,
 } from './balances';
 import {
+  cancelRecordedCashSettlement,
   cancelSettlement,
   endTrip,
   recordSettlementPayment,
@@ -95,12 +98,15 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
   const expensesQuery = useTripExpenses(trip.id);
   const kittyQuery = useTripKittyContributions(trip.id);
   const settlementsQuery = useTripSettlements(trip.id);
+  const pendingPartPayments = usePendingPartPayments(userId, trip.id);
 
   const [copiedUserId, setCopiedUserId] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [bannerInfo, setBannerInfo] = useState<string | null>(null);
   const [busySettlementId, setBusySettlementId] = useState<string | null>(null);
+  const [retryingPartId, setRetryingPartId] = useState<string | null>(null);
   const [confirmCancelTarget, setConfirmCancelTarget] = useState<SettlementRow | null>(null);
+  const [confirmCancelCashTarget, setConfirmCancelCashTarget] = useState<SettlementRow | null>(null);
   const [paymentSheet, setPaymentSheet] = useState<PaymentSheetTarget | null>(null);
   const [tripStateModal, setTripStateModal] = useState<'end' | 'reopen' | null>(null);
   const [isChangingTripState, setIsChangingTripState] = useState(false);
@@ -271,7 +277,66 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
       queryClient.invalidateQueries({ queryKey: settlementQueryKeys.list(trip.id) }),
       queryClient.invalidateQueries({ queryKey: tripQueryKeys.tripDetail(trip.id) }),
       queryClient.invalidateQueries({ queryKey: tripQueryKeys.tripMembers(trip.id) }),
+      pendingPartPayments.reload(),
     ]);
+  }
+
+  async function handleRetryPartPayment(item: PendingPartPayment) {
+    if (retryingPartId || isOffline) return;
+    setBannerError(null);
+    setBannerInfo(null);
+    setRetryingPartId(item.id);
+    try {
+      const outcome = await recordSettlementReceived({
+        tripId: item.tripId,
+        fromUserId: item.fromUserId,
+        amountPaise: item.amountPaise,
+        note: `Part payment for ${item.expenseTitle}`.slice(0, 120),
+        clientRequestId: item.clientRequestId,
+        relatedExpenseId: item.expenseId,
+        isOffline,
+      });
+      if (!outcome.ok) {
+        setBannerError(outcome.message);
+        return;
+      }
+      await pendingPartPayments.remove(item.id);
+      setBannerInfo(
+        `Recorded ${formatPaise(item.amountPaise)} received from ${item.fromUserName} for ${item.expenseTitle}.`
+      );
+      refreshAll();
+    } catch (err) {
+      setBannerError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setRetryingPartId(null);
+    }
+  }
+
+  async function handleConfirmCancelRecordedCash() {
+    if (!confirmCancelCashTarget || busySettlementId || isOffline) return;
+    const target = confirmCancelCashTarget;
+    setConfirmCancelCashTarget(null);
+    setBannerError(null);
+    setBannerInfo(null);
+    setBusySettlementId(target.id);
+    try {
+      const outcome = await cancelRecordedCashSettlement({
+        settlementId: target.id,
+        isOffline,
+      });
+      if (!outcome.ok) {
+        setBannerError(outcome.message);
+      } else {
+        setBannerInfo(
+          `Cancelled the ${formatPaise(target.amount_paise)} recorded cash payment from ${getPlainName(target.from_user_id)}.`
+        );
+      }
+      refreshAll();
+    } catch (err) {
+      setBannerError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setBusySettlementId(null);
+    }
   }
 
   async function handleCopyUpi(targetUserId: string, upiId: string) {
@@ -512,6 +577,35 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
         {bannerInfo ? (
           <StatusBanner tone="primary" title="Updated" message={bannerInfo} />
         ) : null}
+
+        {pendingPartPayments.items.map((item) => (
+          <Card key={item.id} className="border-owed">
+            <CardContent className="gap-2.5">
+              <Text variant="label" className="text-owed">
+                Cash payment not saved yet
+              </Text>
+              <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                Expense &ldquo;{item.expenseTitle}&rdquo; is already saved. Retry to record {formatPaise(item.amountPaise)} received from {item.fromUserName} without creating the expense again.
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                <Button
+                  label="Retry payment"
+                  variant="owed"
+                  loading={retryingPartId === item.id}
+                  disabled={Boolean(retryingPartId) || isOffline}
+                  onPress={() => void handleRetryPartPayment(item)}
+                  className="flex-1"
+                />
+                <Button
+                  label="Dismiss"
+                  variant="outline"
+                  disabled={Boolean(retryingPartId)}
+                  onPress={() => void pendingPartPayments.remove(item.id)}
+                />
+              </View>
+            </CardContent>
+          </Card>
+        ))}
 
         {hasLoadError ? (
           <StatusBanner
@@ -889,12 +983,6 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             {calcExpanded ? (
               <View className="gap-2 border-t border-border bg-muted px-4 py-3">
                 <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <Text variant="muted">Split style</Text>
-                  <Text variant="label" className="text-foreground">
-                    {isEqualAllTrip ? 'Split total equally' : 'Choose per expense'}
-                  </Text>
-                </View>
-                <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <Text variant="muted">Total spent</Text>
                   <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>
                     {formatPaise(breakdown.tripTotalPaise)}
@@ -1039,11 +1127,16 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             <Card className="p-0 overflow-hidden">
               {pastSettlements.map((st, idx) => {
                 const badge = STATUS_BADGE_MAP[st.status];
+                const canCancelRecordedCash =
+                  st.status === 'confirmed' &&
+                  Boolean(userId) &&
+                  st.created_by === userId &&
+                  st.to_user_id === userId;
                 return (
                   <View
                     key={st.id}
                     className={cn(
-                      'gap-1 px-4 py-3',
+                      'gap-1.5 px-4 py-3',
                       idx < pastSettlements.length - 1 && 'border-b border-border'
                     )}
                   >
@@ -1066,6 +1159,16 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                         </Text>
                       </View>
                     </View>
+                    {canCancelRecordedCash ? (
+                      <Button
+                        label="Cancel recorded payment"
+                        variant="outline"
+                        loading={busySettlementId === st.id}
+                        disabled={Boolean(busySettlementId) || isOffline}
+                        onPress={() => setConfirmCancelCashTarget(st)}
+                        className="mt-1 self-start"
+                      />
+                    ) : null}
                   </View>
                 );
               })}
@@ -1100,6 +1203,43 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
           }}
         />
       ) : null}
+
+      {/* Confirm cancel recorded cash payment modal */}
+      <Modal
+        visible={Boolean(confirmCancelCashTarget)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setConfirmCancelCashTarget(null)}
+      >
+        <View className="flex-1 justify-center bg-black/50 px-5">
+          <View
+            accessibilityViewIsModal
+            className="gap-4 rounded-2xl border border-border bg-card p-5"
+          >
+            <Text variant="heading">Cancel recorded payment?</Text>
+            <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+              {confirmCancelCashTarget
+                ? `This cancels the ${formatPaise(confirmCancelCashTarget.amount_paise)} cash payment recorded from ${getPlainName(confirmCancelCashTarget.from_user_id)} and recalculates balances.`
+                : ''}
+            </Text>
+            <View className="flex-row gap-2.5">
+              <Button
+                label="Keep payment"
+                variant="secondary"
+                onPress={() => setConfirmCancelCashTarget(null)}
+                className="flex-1"
+              />
+              <Button
+                label="Cancel payment"
+                variant="destructive"
+                onPress={() => void handleConfirmCancelRecordedCash()}
+                className="flex-1"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Confirm cancel pending payment modal */}
       <Modal

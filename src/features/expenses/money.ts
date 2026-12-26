@@ -293,3 +293,49 @@ export function getSplitNoticeState(input: {
     createsDebt,
   };
 }
+
+export interface PartPaymentValidationResult {
+  valid: boolean;
+  error: string | null;
+}
+
+/**
+ * Validates optional "Someone already gave me part" cash payment fields.
+ * - Only allowed on expenses I paid (member-paid, paidBy === userId, not personal), online only.
+ * - Must be > ₹0.00 and <= expenseAmountPaise.
+ */
+export function validatePartPayment(input: {
+  enabled: boolean;
+  memberId: string | null;
+  partAmountPaise: number | null;
+  expenseAmountPaise: number | null;
+  payerUserId: string | null;
+  currentUserId: string | null;
+  isPersonal: boolean;
+  paymentSource: 'member' | 'kitty';
+  isOffline: boolean;
+}): PartPaymentValidationResult {
+  if (!input.enabled) return { valid: true, error: null };
+  if (input.isOffline) {
+    return { valid: false, error: 'Recording a received cash payment requires internet.' };
+  }
+  if (input.paymentSource !== 'member' || input.isPersonal) {
+    return { valid: false, error: 'Only available on shared expenses paid by you.' };
+  }
+  if (!input.currentUserId || input.payerUserId !== input.currentUserId) {
+    return { valid: false, error: 'Only available when you are the payer.' };
+  }
+  if (!input.memberId || input.memberId === input.currentUserId) {
+    return { valid: false, error: 'Pick which member gave you cash.' };
+  }
+  if (input.partAmountPaise === null || input.partAmountPaise <= 0) {
+    return { valid: false, error: 'Enter a cash amount greater than ₹0.00.' };
+  }
+  if (input.expenseAmountPaise !== null && input.partAmountPaise > input.expenseAmountPaise) {
+    return {
+      valid: false,
+      error: `Amount cannot be more than the expense (${formatPaise(input.expenseAmountPaise)}).`,
+    };
+  }
+  return { valid: true, error: null };
+}

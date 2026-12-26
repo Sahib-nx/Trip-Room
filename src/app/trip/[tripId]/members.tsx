@@ -22,11 +22,10 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getAvatarPublicUrl } from '@/features/auth/avatarImage';
-import { computeNetBalances, previewSplitStyleChange } from '@/features/balances/balances';
+import { computeNetBalances } from '@/features/balances/balances';
 import { settlementQueryKeys } from '@/features/balances/settlementsApi';
 import { useTripSettlements } from '@/features/balances/useSettlements';
 import { expenseQueryKeys } from '@/features/expenses/expensesApi';
-import { formatPaise } from '@/features/expenses/money';
 import { useTripExpenses, useTripKittyContributions } from '@/features/expenses/useExpenses';
 import {
   cancelTripInvitation,
@@ -37,7 +36,6 @@ import {
   resetTripInviteLink,
   searchUsersByUsername,
   sendTripInvitation,
-  setTripSplitStyle,
   transferAdminAndLeaveTrip,
   tripQueryKeys,
   type TripMemberView,
@@ -61,7 +59,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
-import type { TripSplitStyle, UserSearchResult } from '@/types/database';
+import type { UserSearchResult } from '@/types/database';
 
 export default function TripMembersScreen() {
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
@@ -88,7 +86,6 @@ export default function TripMembersScreen() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [pendingStyleTarget, setPendingStyleTarget] = useState<TripSplitStyle | null>(null);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [selectedNewAdminId, setSelectedNewAdminId] = useState<string | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -179,70 +176,6 @@ export default function TripMembersScreen() {
     try {
       await cancelTripInvitation(invId);
       void queryClient.invalidateQueries({ queryKey: tripQueryKeys.tripPendingInvites(tripId) });
-    } catch (err) {
-      setActionError(normalizeError(err, { isOffline: network.isOffline }).userMessage);
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  const currentSplitStyle: TripSplitStyle = tripQuery.data?.split_style ?? 'per_expense';
-  const isEnded = Boolean(tripQuery.data?.ended_at);
-
-  const stylePreview = pendingStyleTarget
-    ? previewSplitStyleChange({
-        targetStyle: pendingStyleTarget,
-        memberIds: members.map((m) => m.user_id),
-        expenses: expensesQuery.data ?? [],
-        kittyContributions: kittyQuery.data ?? [],
-        settlements: settlementsQuery.data ?? [],
-      })
-    : null;
-
-  const memberNameById = (id: string) =>
-    id === userId ? 'You' : members.find((m) => m.user_id === id)?.display_name ?? 'Member';
-
-  async function handleConfirmSplitStyle() {
-    if (!tripId || !pendingStyleTarget || busyKey) return;
-    const target = pendingStyleTarget;
-    setPendingStyleTarget(null);
-    setActionError(null);
-    setActionNotice(null);
-    setBusyKey('split-style');
-    try {
-      const result = await setTripSplitStyle({
-        tripId,
-        splitStyle: target,
-        isOffline: network.isOffline,
-      });
-      if (!result.ok) {
-        setActionError(result.message);
-        return;
-      }
-      queryClient.setQueryData(tripQueryKeys.tripDetail(tripId), result.trip);
-      void Promise.all([
-        queryClient.invalidateQueries({ queryKey: expenseQueryKeys.expenses(tripId) }),
-        queryClient.invalidateQueries({ queryKey: expenseQueryKeys.kitty(tripId) }),
-        queryClient.invalidateQueries({ queryKey: tripQueryKeys.tripDetail(tripId) }),
-      ]);
-      const notes: string[] = [];
-      if (target === 'equal_all') {
-        notes.push(`${result.recomputedCount} expense${result.recomputedCount === 1 ? '' : 's'} recalculated`);
-        if (result.skippedCustomCount > 0) {
-          notes.push(`${result.skippedCustomCount} custom untouched`);
-        }
-        if (result.skippedPersonalCount > 0) {
-          notes.push(`${result.skippedPersonalCount} personal untouched`);
-        }
-        if (result.skippedDepartedCount > 0) {
-          notes.push(`${result.skippedDepartedCount} with former members frozen`);
-        }
-      }
-      setActionNotice(
-        target === 'equal_all'
-          ? `Switched to Split total equally (${notes.join(', ')}).`
-          : 'Switched to Choose per expense. Existing splits were kept.'
-      );
     } catch (err) {
       setActionError(normalizeError(err, { isOffline: network.isOffline }).userMessage);
     } finally {
@@ -726,57 +659,6 @@ export default function TripMembersScreen() {
             </CardContent>
           </Card>
 
-          {/* Trip split style (admin editable, blocked on ended trips) */}
-          <Card>
-            <CardHeader>
-              <Text variant="heading">Expense split style</Text>
-              <Text variant="muted">
-                {isEnded
-                  ? 'Trip has ended — reopen it before changing the split style.'
-                  : currentSplitStyle === 'equal_all'
-                    ? 'Every shared expense is split equally among all trip members.'
-                    : 'Choose who shares each expense when adding it.'}
-              </Text>
-            </CardHeader>
-            <CardContent className="gap-2">
-              <View className="flex-row gap-2 rounded-lg bg-muted p-1">
-                {(
-                  [
-                    { value: 'equal_all', label: 'Split total equally' },
-                    { value: 'per_expense', label: 'Choose per expense' },
-                  ] as const
-                ).map((opt) => {
-                  const selected = currentSplitStyle === opt.value;
-                  const disabled = !isAdmin || isEnded || Boolean(busyKey) || network.isOffline;
-                  return (
-                    <Pressable
-                      key={opt.value}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected, disabled }}
-                      disabled={disabled || selected}
-                      onPress={() => setPendingStyleTarget(opt.value)}
-                      className={cn(
-                        'min-h-12 flex-1 items-center justify-center rounded-md px-2',
-                        selected ? 'bg-primary' : 'bg-transparent',
-                        disabled && !selected && 'opacity-60'
-                      )}
-                    >
-                      <Text
-                        variant="label"
-                        className={selected ? 'text-primary-foreground' : 'text-foreground'}
-                      >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {!isAdmin ? (
-                <Text variant="muted">Only a trip admin can change the split style.</Text>
-              ) : null}
-            </CardContent>
-          </Card>
-
           <View className="gap-2.5">
             <Button
               label="Leave trip"
@@ -934,120 +816,6 @@ export default function TripMembersScreen() {
         </View>
       </Modal>
 
-      {/* Confirmation modal showing exact balance impact before switching split style */}
-      <Modal
-        visible={Boolean(pendingStyleTarget && stylePreview)}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setPendingStyleTarget(null)}
-      >
-        <View className="flex-1 justify-center bg-black/50 px-5">
-          <View
-            accessibilityViewIsModal
-            className="max-h-[85%] gap-4 rounded-2xl border border-border bg-card p-5"
-          >
-            <Text variant="heading">
-              {pendingStyleTarget === 'equal_all'
-                ? 'Switch to Split total equally?'
-                : 'Switch to Choose per expense?'}
-            </Text>
-
-            {stylePreview ? (
-              <ScrollView contentContainerClassName="gap-3">
-                <Text variant="muted">
-                  {pendingStyleTarget === 'equal_all'
-                    ? `${stylePreview.recomputedCount} expense${stylePreview.recomputedCount === 1 ? '' : 's'} will be recalculated across all ${members.length} members.`
-                    : 'Existing expenses will keep their saved splits. Only new expenses will default to you alone.'}
-                </Text>
-
-                {pendingStyleTarget === 'equal_all' &&
-                (stylePreview.skippedCustomCount > 0 ||
-                  stylePreview.skippedPersonalCount > 0 ||
-                  stylePreview.skippedDepartedCount > 0) ? (
-                  <View className="gap-1 rounded-lg bg-muted p-3">
-                    {stylePreview.skippedCustomCount > 0 ? (
-                      <Text variant="muted">
-                        • {stylePreview.skippedCustomCount} custom-split expense{stylePreview.skippedCustomCount === 1 ? '' : 's'} will NOT be rewritten.
-                      </Text>
-                    ) : null}
-                    {stylePreview.skippedPersonalCount > 0 ? (
-                      <Text variant="muted">
-                        • {stylePreview.skippedPersonalCount} personal expense{stylePreview.skippedPersonalCount === 1 ? '' : 's'} will stay personal.
-                      </Text>
-                    ) : null}
-                    {stylePreview.skippedDepartedCount > 0 ? (
-                      <Text variant="muted">
-                        • {stylePreview.skippedDepartedCount} expense{stylePreview.skippedDepartedCount === 1 ? '' : 's'} with former members stay frozen.
-                      </Text>
-                    ) : null}
-                  </View>
-                ) : null}
-
-                {stylePreview.confirmedSettlementCount > 0 ? (
-                  <Text variant="muted">
-                    {stylePreview.confirmedSettlementCount} confirmed payment{stylePreview.confirmedSettlementCount === 1 ? '' : 's'} will be kept, and remaining balances will be recalculated.
-                  </Text>
-                ) : null}
-
-                <View className="gap-1.5 border-t border-border pt-3">
-                  <Text variant="label">Balance changes</Text>
-                  {members.map((m) => {
-                    const before = stylePreview.beforeBalances[m.user_id] ?? 0;
-                    const after = stylePreview.afterBalances[m.user_id] ?? 0;
-                    const changed = before !== after;
-                    return (
-                      <View key={m.user_id} className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                        <Text variant="label" className="flex-shrink">
-                          {memberNameById(m.user_id)}
-                        </Text>
-                        <Text
-                          variant="muted"
-                          style={{ fontVariant: ['tabular-nums'] }}
-                          className={changed ? 'text-owed font-semibold' : undefined}
-                        >
-                          {formatPaise(before, { signed: true })} → {formatPaise(after, { signed: true })}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </View>
-
-                <View className="gap-1 border-t border-border pt-3">
-                  <Text variant="label">Who pays whom (after)</Text>
-                  {stylePreview.afterTransfers.length === 0 ? (
-                    <Text variant="muted">All settled (₹0.00).</Text>
-                  ) : (
-                    stylePreview.afterTransfers.map((t) => (
-                      <Text
-                        key={`${t.fromUserId}->${t.toUserId}`}
-                        variant="muted"
-                        style={{ fontVariant: ['tabular-nums'] }}
-                      >
-                        • {memberNameById(t.fromUserId)} → {memberNameById(t.toUserId)}: {formatPaise(t.amountPaise)}
-                      </Text>
-                    ))
-                  )}
-                </View>
-              </ScrollView>
-            ) : null}
-
-            <View className="flex-row gap-2.5">
-              <Button
-                label="Cancel"
-                variant="secondary"
-                onPress={() => setPendingStyleTarget(null)}
-                className="flex-1"
-              />
-              <Button
-                label="Confirm switch"
-                onPress={() => void handleConfirmSplitStyle()}
-                className="flex-1"
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }

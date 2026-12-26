@@ -6,7 +6,11 @@ import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
-import { settlementQueryKeys } from '@/features/balances/settlementsApi';
+import {
+  recordSettlementReceived,
+  settlementQueryKeys,
+} from '@/features/balances/settlementsApi';
+import { useTripSettlements } from '@/features/balances/useSettlements';
 import { useOfflineQueue } from '@/features/offline/OfflineQueueProvider';
 import {
   applyExpensesQueueOverlay,
@@ -27,7 +31,9 @@ import {
 } from './expensesApi';
 import { ExpenseFormModal, KittyFormModal } from './ExpenseModals';
 import { computeTripFinanceSummary, formatPaise } from './money';
+import type { PendingPartPayment } from './pendingPartPaymentStorage';
 import { useTripExpenses, useTripKittyContributions } from './useExpenses';
+import { usePendingPartPayments } from './usePendingPartPayments';
 
 export interface ExpensesTabProps {
   tripId: string;
@@ -79,13 +85,17 @@ export function ExpensesTab({
 
   const expensesQuery = useTripExpenses(tripId);
   const kittyQuery = useTripKittyContributions(tripId);
+  const settlementsQuery = useTripSettlements(tripId);
+  const pendingPartPayments = usePendingPartPayments(userId, tripId);
 
   const [filter, setFilter] = useState<FilterKey>('all');
   const [editingExpense, setEditingExpense] = useState<ExpenseWithSplits | null>(null);
   const [editingKitty, setEditingKitty] = useState<KittyContributionRow | null>(null);
   const [undoTarget, setUndoTarget] = useState<UndoTarget | null>(null);
   const [isUndoing, setIsUndoing] = useState(false);
+  const [retryingPartId, setRetryingPartId] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [bannerInfo, setBannerInfo] = useState<string | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -104,6 +114,7 @@ export function ExpensesTab({
 
   const serverExpenses = useMemo(() => expensesQuery.data ?? [], [expensesQuery.data]);
   const serverKittyRows = useMemo(() => kittyQuery.data ?? [], [kittyQuery.data]);
+  const settlements = useMemo(() => settlementsQuery.data ?? [], [settlementsQuery.data]);
   const expenses = useMemo(
     () => applyExpensesQueueOverlay(serverExpenses, queueEntries, idMap, tripId, userId),
     [serverExpenses, queueEntries, idMap, tripId, userId]
@@ -159,7 +170,39 @@ export function ExpensesTab({
       queryClient.invalidateQueries({ queryKey: expenseQueryKeys.expenses(tripId) }),
       queryClient.invalidateQueries({ queryKey: expenseQueryKeys.kitty(tripId) }),
       queryClient.invalidateQueries({ queryKey: settlementQueryKeys.list(tripId) }),
+      pendingPartPayments.reload(),
     ]);
+  }
+
+  async function handleRetryPartPayment(item: PendingPartPayment) {
+    if (retryingPartId || isOffline) return;
+    setBannerError(null);
+    setBannerInfo(null);
+    setRetryingPartId(item.id);
+    try {
+      const outcome = await recordSettlementReceived({
+        tripId: item.tripId,
+        fromUserId: item.fromUserId,
+        amountPaise: item.amountPaise,
+        note: `Part payment for ${item.expenseTitle}`.slice(0, 120),
+        clientRequestId: item.clientRequestId,
+        relatedExpenseId: item.expenseId,
+        isOffline,
+      });
+      if (!outcome.ok) {
+        setBannerError(outcome.message);
+        return;
+      }
+      await pendingPartPayments.remove(item.id);
+      setBannerInfo(
+        `Recorded ${formatPaise(item.amountPaise)} received from ${item.fromUserName} for ${item.expenseTitle}.`
+      );
+      refreshAll();
+    } catch (err) {
+      setBannerError(normalizeError(err, { isOffline }).userMessage);
+    } finally {
+      setRetryingPartId(null);
+    }
   }
 
   function scheduleUndo(target: UndoTarget) {
@@ -253,9 +296,15 @@ export function ExpensesTab({
               >
                 {formatPaise(exp.amount_paise)}
               </Text>
-              <Text variant="mono" className="text-muted-foreground">
-                {exp.is_personal ? 'PERSONAL' : exp.split_mode.toUpperCase()}
-              </Text>
+              {exp.is_personal ? (
+                <Text variant="mono" className="text-muted-foreground">
+                  PERSONAL
+                </Text>
+              ) : exp.split_mode === 'custom' && tripSplitStyle === 'per_expense' ? (
+                <Text variant="mono" className="text-muted-foreground">
+                  CUSTOM
+                </Text>
+              ) : null}
               {exp._syncState ? (
                 <View
                   className={cn(
@@ -465,6 +514,40 @@ export function ExpensesTab({
               />
             ) : null}
 
+            {bannerInfo ? (
+              <StatusBanner tone="primary" title="Payment saved" message={bannerInfo} />
+            ) : null}
+
+            {pendingPartPayments.items.map((item) => (
+              <Card key={item.id} className="border-owed">
+                <CardContent className="gap-2.5">
+                  <Text variant="label" className="text-owed">
+                    Cash payment not saved yet
+                  </Text>
+                  <Text variant="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                    Expense &ldquo;{item.expenseTitle}&rdquo; is already saved. Retry to record {formatPaise(item.amountPaise)} received from {item.fromUserName} without creating the expense again.
+                  </Text>
+                  <Text variant="muted">{item.lastError}</Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    <Button
+                      label="Retry payment"
+                      variant="owed"
+                      loading={retryingPartId === item.id}
+                      disabled={Boolean(retryingPartId) || isOffline}
+                      onPress={() => void handleRetryPartPayment(item)}
+                      className="flex-1"
+                    />
+                    <Button
+                      label="Dismiss"
+                      variant="outline"
+                      disabled={Boolean(retryingPartId)}
+                      onPress={() => void pendingPartPayments.remove(item.id)}
+                    />
+                  </View>
+                </CardContent>
+              </Card>
+            ))}
+
             {bannerError ? (
               <StatusBanner tone="destructive" title="Expenses error" message={bannerError} />
             ) : null}
@@ -537,15 +620,22 @@ export function ExpensesTab({
           tripSplitStyle={tripSplitStyle}
           userId={userId}
           members={members}
+          allExpenses={expenses}
+          allKittyContributions={kittyRows}
+          settlements={settlements}
           holderRemainingPaise={summary.holderRemainingPaise}
           existingExpense={null}
           isOffline={isOffline}
           onClose={onCloseAddExpense}
-          onSaved={() => {
+          onSaved={(result) => {
             onCloseAddExpense();
+            if (result?.partPaymentWarning) {
+              setBannerError(result.partPaymentWarning);
+            }
             refreshAll();
           }}
           onDeleted={() => {}}
+          onLinkedPaymentCancelled={refreshAll}
         />
       ) : null}
 
@@ -557,6 +647,9 @@ export function ExpensesTab({
           tripSplitStyle={tripSplitStyle}
           userId={userId}
           members={members}
+          allExpenses={expenses}
+          allKittyContributions={kittyRows}
+          settlements={settlements}
           holderRemainingPaise={summary.holderRemainingPaise}
           existingExpense={editingExpense}
           isOffline={isOffline}
@@ -575,6 +668,7 @@ export function ExpensesTab({
               label: deleted.title,
             });
           }}
+          onLinkedPaymentCancelled={refreshAll}
         />
       ) : null}
 
