@@ -1,7 +1,6 @@
 // GlassCard: the one glass style for the whole app. Needs Expo SDK 55+.
 // npx expo install expo-blur expo-linear-gradient
 import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   type ComponentRef,
   createContext,
@@ -10,6 +9,8 @@ import {
   useContext,
 } from 'react';
 import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+
+import { AiEdgeGlow } from './AiEdgeGlow';
 
 export const GLASS = {
   radius: 14,
@@ -86,22 +87,31 @@ export function GlassCard({ children, blurTarget, blur = true, className, style 
   );
 }
 
-/** The "Trip summary" card with the gradient outline. */
-export function AIGlassCard({ children, blurTarget, style }: Props) {
+type AIGlassCardProps = Props & {
+  /** Speeds up the floating edge blobs while generating a summary. */
+  isGenerating?: boolean;
+  /** False when scrolled off screen; pauses the floating edge blobs. */
+  isVisible?: boolean;
+};
+
+/** The "Trip summary" card with Gemini-style soft floating edge blobs (no lines/strokes, no BlurView for blobs). */
+export function AIGlassCard({
+  children,
+  isGenerating = false,
+  isVisible = true,
+  style,
+}: AIGlassCardProps) {
   return (
-    <LinearGradient
-      colors={GLASS.aiBorder}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[styles.gradient, style]}
-    >
-      {/* dark base so the gradient shows only as a 1px outline */}
-      <View style={styles.aiBase}>
-        <GlassCard blurTarget={blurTarget} style={styles.aiInner}>
-          {children}
-        </GlassCard>
+    <View style={[styles.aiCard, style]}>
+      <AiEdgeGlow
+        isGenerating={isGenerating}
+        isVisible={isVisible}
+        borderRadius={GLASS.radius}
+      />
+      <View style={styles.aiContent}>
+        <InsideGlassContext.Provider value={true}>{children}</InsideGlassContext.Provider>
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -116,7 +126,17 @@ const styles = StyleSheet.create({
   flat: {
     backgroundColor: GLASS.fill,
   },
-  gradient: { borderRadius: GLASS.radius, padding: 1 },
-  aiBase: { borderRadius: GLASS.radius - 1, backgroundColor: '#1D2F3E', overflow: 'hidden' },
-  aiInner: { borderWidth: 0, borderRadius: GLASS.radius - 1 },
+  aiCard: {
+    borderRadius: GLASS.radius,
+    borderWidth: 1,
+    borderColor: GLASS.border,
+    backgroundColor: '#1D2F3E',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  aiContent: {
+    padding: 14,
+    position: 'relative',
+    zIndex: 1,
+  },
 });

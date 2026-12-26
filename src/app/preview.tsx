@@ -86,13 +86,51 @@ const SAMPLE_EXPENSES = [
   },
 ];
 
+const TEN_MEMBERS = [
+  ['m1', 'Sahib'],
+  ['m2', 'Dev Craft'],
+  ['m3', 'Aarav'],
+  ['m4', 'Diya'],
+  ['m5', 'Kabir'],
+  ['m6', 'Meera'],
+  ['m7', 'Rohan'],
+  ['m8', 'Sana'],
+  ['m9', 'Vikram'],
+  ['m10', 'Zoya'],
+] as const;
+
 const SAMPLE_SUMMARY = buildStructuredTripSummary({
-  memberIds: ['sahib', 'dev'],
-  expenses: SAMPLE_EXPENSES,
+  memberIds: TEN_MEMBERS.map(([id]) => id),
+  expenses: [
+    {
+      amount_paise: 1200000,
+      payment_source: 'member',
+      paid_by: 'm1',
+      kitty_holder_id: null,
+      deleted_at: null,
+      splits: TEN_MEMBERS.map(([id]) => ({ user_id: id, amount_paise: 120000 })),
+    },
+    {
+      amount_paise: 450000,
+      payment_source: 'member',
+      paid_by: 'm2',
+      kitty_holder_id: null,
+      deleted_at: null,
+      splits: TEN_MEMBERS.map(([id]) => ({ user_id: id, amount_paise: 45000 })),
+    },
+    {
+      amount_paise: 320000,
+      payment_source: 'member',
+      paid_by: 'm4',
+      kitty_holder_id: null,
+      deleted_at: null,
+      splits: TEN_MEMBERS.map(([id]) => ({ user_id: id, amount_paise: 32000 })),
+    },
+  ],
   kittyContributions: [],
   settlements: [],
-  currentUserId: 'sahib',
-  getPlainName: (id) => (id === 'sahib' ? 'Sahib' : 'Dev Craft'),
+  currentUserId: 'm1',
+  getPlainName: (id) => TEN_MEMBERS.find(([mid]) => mid === id)?.[1] ?? 'Member',
   forShare: false,
   closingLine: 'Good journeys feel lighter when friends trust each other along the way.',
   closingSource: 'ai',
@@ -183,18 +221,16 @@ function DevPreviewContent() {
           <ScrollView className="flex-1 bg-transparent" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
             <View className="flex-row items-center justify-between gap-3">
               <View className="min-w-0 flex-1 flex-row items-center gap-3">
-                {isDark ? (
-                  <View className="shrink-0 items-center justify-center">
-                    <MountainIcon size={32} color="#5EEAD4" strokeWidth={2} />
-                  </View>
-                ) : (
-                  <AppLogo variant="badge" size={38} />
-                )}
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <Text variant="title">Trips</Text>
+                <AppLogo variant="badge" size={48} className="rounded-[14px]" />
+                <View className="min-w-0 flex-1 justify-center gap-0.5">
+                  <Text variant="title" className="leading-[30px]">
+                    Trips
+                  </Text>
                   <View className="flex-row items-center gap-1">
                     <PinIcon size={13} color={colors.mutedForeground} />
-                    <Text variant="muted">Sahib · @sahib_06</Text>
+                    <Text variant="muted" className="leading-[18px]">
+                      Sahib · @sahib_06
+                    </Text>
                   </View>
                 </View>
               </View>

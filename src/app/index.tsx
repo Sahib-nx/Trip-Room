@@ -339,23 +339,21 @@ export default function TripsHomeScreen() {
             {/* Top header */}
             <View className="flex-row items-center justify-between gap-3">
               <View className="min-w-0 flex-1 flex-row items-center gap-3">
-                {isDark ? (
-                  <View className="shrink-0 items-center justify-center">
-                    <MountainIcon size={32} color="#5EEAD4" strokeWidth={2} />
-                  </View>
-                ) : (
-                  <AppLogo variant="badge" size={38} />
-                )}
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <Text variant="title">Trips</Text>
+                <AppLogo variant="badge" size={48} className="rounded-[14px]" />
+                <View className="min-w-0 flex-1 justify-center gap-0.5">
+                  <Text variant="title" className="leading-[30px]">
+                    Trips
+                  </Text>
                   <View className="flex-row items-center gap-1">
                     <PinIcon size={13} color={colors.mutedForeground} />
                     {profile ? (
-                      <Text variant="muted" className="flex-shrink">
+                      <Text variant="muted" className="flex-shrink leading-[18px]">
                         {profile.display_name} · @{profile.username}
                       </Text>
                     ) : (
-                      <Text variant="muted">Loading account...</Text>
+                      <Text variant="muted" className="leading-[18px]">
+                        Loading account...
+                      </Text>
                     )}
                   </View>
                 </View>

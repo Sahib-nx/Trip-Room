@@ -1,6 +1,5 @@
 import React, { memo, useRef } from 'react';
 import { BlurTargetView } from 'expo-blur';
-import { Image } from 'expo-image';
 import { LinearGradient as ExpoLinearGradient } from 'expo-linear-gradient';
 import {
   Platform,
@@ -29,12 +28,12 @@ import { Text } from './ui/text';
 
 export { BlurTargetContext, InsideGlassContext };
 
-const ALPINE_BG_IMAGE = require('../../assets/images/alpine-bg.jpg');
-
 /**
- * Memoized photorealistic Alpine night wallpaper backdrop (dark mode only).
- * - 100% local compressed asset (61 KB) — instant 0 ms load, works offline, zero network wait
- * - Razor-sharp peaks & pines (NO blurRadius) with twilight scrim + upper emerald aurora glow
+ * Memoized static SVG gradient backdrop (dark mode only).
+ * - Base vertical gradient: #102A30 (top) -> #081217 (bottom)
+ * - Soft radial glow near top right: #2DD4BF at 22%
+ * - Soft radial glow lower left: #665E97 at 18%
+ * - Still, zero animation, zero image decode, stays inside `<BlurTargetView>`.
  */
 const AlpineBackdropLayer = memo(function AlpineBackdropLayer() {
   return (
@@ -44,12 +43,6 @@ const AlpineBackdropLayer = memo(function AlpineBackdropLayer() {
       importantForAccessibility="no-hide-descendants"
       style={StyleSheet.absoluteFill}
     >
-      <Image
-        source={ALPINE_BG_IMAGE}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        transition={0}
-      />
       <Svg
         width="100%"
         height="100%"
@@ -58,19 +51,24 @@ const AlpineBackdropLayer = memo(function AlpineBackdropLayer() {
         style={StyleSheet.absoluteFill}
       >
         <Defs>
-          <LinearGradient id="alpScrim" x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor="#06181E" stopOpacity="0.18" />
-            <Stop offset="45%" stopColor="#06181E" stopOpacity="0.04" />
-            <Stop offset="100%" stopColor="#040C10" stopOpacity="0.42" />
+          <LinearGradient id="alpBase" x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0%" stopColor="#102A30" stopOpacity="1" />
+            <Stop offset="100%" stopColor="#081217" stopOpacity="1" />
           </LinearGradient>
-          <RadialGradient id="alpAuroraGlow" cx="56%" cy="22%" rx="68%" ry="42%">
-            <Stop offset="0%" stopColor="#2DD4BF" stopOpacity="0.28" />
-            <Stop offset="55%" stopColor="#14B8A6" stopOpacity="0.12" />
-            <Stop offset="100%" stopColor="#06181E" stopOpacity="0" />
+          <RadialGradient id="alpGlowTopRight" cx="84%" cy="14%" rx="68%" ry="46%">
+            <Stop offset="0%" stopColor="#2DD4BF" stopOpacity="0.22" />
+            <Stop offset="55%" stopColor="#2DD4BF" stopOpacity="0.08" />
+            <Stop offset="100%" stopColor="#2DD4BF" stopOpacity="0" />
+          </RadialGradient>
+          <RadialGradient id="alpGlowLowerLeft" cx="18%" cy="80%" rx="68%" ry="48%">
+            <Stop offset="0%" stopColor="#665E97" stopOpacity="0.18" />
+            <Stop offset="55%" stopColor="#665E97" stopOpacity="0.06" />
+            <Stop offset="100%" stopColor="#665E97" stopOpacity="0" />
           </RadialGradient>
         </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill="url(#alpScrim)" />
-        <Rect x="0" y="0" width="100" height="100" fill="url(#alpAuroraGlow)" />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#alpBase)" />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#alpGlowTopRight)" />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#alpGlowLowerLeft)" />
       </Svg>
     </View>
   );

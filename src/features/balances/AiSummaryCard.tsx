@@ -27,8 +27,10 @@ export interface AiSummaryCardProps {
   isOffline: boolean;
   errorMessage: string | null;
   onSummarize: () => void;
-  /** Ref of the `<BlurTargetView>` wrapping the screen background (Android). */
+  /** Optional ref override for `<BlurTargetView>`. */
   blurTarget?: RefObject<ComponentRef<typeof View> | null>;
+  /** False when scrolled off screen; pauses the floating edge blobs. */
+  isVisible?: boolean;
 }
 
 /**
@@ -46,6 +48,7 @@ export function AiSummaryCard({
   errorMessage,
   onSummarize,
   blurTarget,
+  isVisible = true,
 }: AiSummaryCardProps) {
   const { colors, isDark } = useAppTheme();
   const reducedMotion = useReducedMotion();
@@ -375,7 +378,7 @@ export function AiSummaryCard({
   }
 
   return (
-    <AIGlassCard blurTarget={blurTarget}>
+    <AIGlassCard blurTarget={blurTarget} isGenerating={isLoading} isVisible={isVisible}>
       <InsideGlassContext.Provider value={true}>{cardInner}</InsideGlassContext.Provider>
     </AIGlassCard>
   );

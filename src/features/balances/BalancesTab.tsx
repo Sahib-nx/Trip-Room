@@ -160,6 +160,18 @@ export function BalancesTab({
   const [isSharing, setIsSharing] = useState(false);
   const [expandedMemberIds, setExpandedMemberIds] = useState<Record<string, boolean>>({});
   const [calcExpanded, setCalcExpanded] = useState(false);
+  const [isAiCardVisible, setIsAiCardVisible] = useState(true);
+  const scrollMetricsRef = useRef({ offsetY: 0, viewportHeight: 0, cardY: 0, cardHeight: 0 });
+
+  function updateAiCardVisibility() {
+    const { offsetY, viewportHeight, cardY, cardHeight } = scrollMetricsRef.current;
+    if (viewportHeight <= 0 || cardHeight <= 0) {
+      setIsAiCardVisible(true);
+      return;
+    }
+    const isInView = cardY + cardHeight > offsetY - 24 && cardY < offsetY + viewportHeight + 24;
+    setIsAiCardVisible((prev) => (prev === isInView ? prev : isInView));
+  }
   const [aiSummary, setAiSummary] = useState<AiSummaryResult | null>(null);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -591,6 +603,15 @@ export function BalancesTab({
     <View className="flex-1">
       <ScrollView
         className="flex-1 bg-transparent"
+        scrollEventThrottle={120}
+        onLayout={(e) => {
+          scrollMetricsRef.current.viewportHeight = e.nativeEvent.layout.height;
+          updateAiCardVisibility();
+        }}
+        onScroll={(e) => {
+          scrollMetricsRef.current.offsetY = e.nativeEvent.contentOffset.y;
+          updateAiCardVisibility();
+        }}
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingTop: 16,
@@ -1204,15 +1225,24 @@ export function BalancesTab({
 
         {/* Redesigned AI trip summary card */}
         {!isLoadingInitial ? (
-          <AiSummaryCard
-            summary={structuredSummary}
-            isLoading={isSummarizing}
-            isOutdated={isAiSummaryOutdated}
-            isOffline={isOffline}
-            errorMessage={aiError}
-            onSummarize={() => void handleSummarizeWithAi()}
-            blurTarget={blurTarget}
-          />
+          <View
+            onLayout={(e) => {
+              scrollMetricsRef.current.cardY = e.nativeEvent.layout.y;
+              scrollMetricsRef.current.cardHeight = e.nativeEvent.layout.height;
+              updateAiCardVisibility();
+            }}
+          >
+            <AiSummaryCard
+              summary={structuredSummary}
+              isLoading={isSummarizing}
+              isOutdated={isAiSummaryOutdated}
+              isOffline={isOffline}
+              errorMessage={aiError}
+              onSummarize={() => void handleSummarizeWithAi()}
+              blurTarget={blurTarget}
+              isVisible={isAiCardVisible}
+            />
+          </View>
         ) : null}
 
         {/* Share summary & admin End/Reopen trip controls */}

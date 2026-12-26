@@ -1,6 +1,8 @@
 import { Image } from 'expo-image';
 import { View } from 'react-native';
 
+import { GLASS } from '@/components/GlassCard';
+import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
 
 const FULL_LOGO = require('../../assets/images/splash-icon.png');
@@ -27,6 +29,8 @@ export function AppLogo({
   className,
   accessibilityLabel = 'Trip Room',
 }: AppLogoProps) {
+  const { isDark } = useAppTheme();
+
   if (variant === 'full') {
     const height = Math.round(size * (515 / 512));
     return (
@@ -44,16 +48,21 @@ export function AppLogo({
   return (
     <View
       className={cn(
-        'shrink-0 overflow-hidden rounded-xl border border-border bg-[#FDF7E9]',
+        'shrink-0 overflow-hidden rounded-xl border bg-[#FDF7E9]',
+        !isDark && 'border-border',
         className
       )}
-      style={{ width: size, height: size }}
+      style={{
+        width: size,
+        height: size,
+        ...(isDark ? { borderColor: GLASS.border } : null),
+      }}
     >
       <Image
         source={BADGE_LOGO}
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="image"
-        style={{ width: size, height: size }}
+        style={{ width: '100%', height: '100%' }}
         contentFit="contain"
       />
     </View>
