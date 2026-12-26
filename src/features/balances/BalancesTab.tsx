@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
-import { generateClientRequestId } from '@/features/expenses/expensesApi';
+import { expenseQueryKeys, generateClientRequestId } from '@/features/expenses/expensesApi';
 import {
   computeTripFinanceSummary,
   formatPaise,
@@ -25,7 +25,6 @@ import {
   parseRupeesToPaise,
 } from '@/features/expenses/money';
 import { useTripExpenses, useTripKittyContributions } from '@/features/expenses/useExpenses';
-import { useExpensesRealtime } from '@/features/expenses/useExpensesRealtime';
 import { tripQueryKeys, type TripMemberView } from '@/features/trips/tripsApi';
 import { formatDateRange, formatTripType } from '@/features/trips/validation';
 import { useTrackUnsavedChanges } from '@/features/updates/UpdateGuardContext';
@@ -52,7 +51,6 @@ import {
   settlementQueryKeys,
 } from './settlementsApi';
 import { useTripSettlements } from './useSettlements';
-import { useSettlementsRealtime } from './useSettlementsRealtime';
 
 export interface BalancesTabProps {
   trip: TripRow;
@@ -79,9 +77,6 @@ const STATUS_BADGE_MAP: Record<
 export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: BalancesTabProps) {
   const { colors } = useAppTheme();
   const queryClient = useQueryClient();
-
-  useExpensesRealtime(trip.id);
-  useSettlementsRealtime(trip.id);
 
   const expensesQuery = useTripExpenses(trip.id);
   const kittyQuery = useTripKittyContributions(trip.id);
@@ -183,8 +178,11 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
 
   function refreshAll() {
     void Promise.all([
+      queryClient.invalidateQueries({ queryKey: expenseQueryKeys.expenses(trip.id) }),
+      queryClient.invalidateQueries({ queryKey: expenseQueryKeys.kitty(trip.id) }),
       queryClient.invalidateQueries({ queryKey: settlementQueryKeys.list(trip.id) }),
       queryClient.invalidateQueries({ queryKey: tripQueryKeys.tripDetail(trip.id) }),
+      queryClient.invalidateQueries({ queryKey: tripQueryKeys.tripMembers(trip.id) }),
     ]);
   }
 

@@ -12,6 +12,7 @@ import { BalancesTab } from '@/features/balances/BalancesTab';
 import { ChecklistTab } from '@/features/checklist/ChecklistTab';
 import { ExpensesTab } from '@/features/expenses/ExpensesTab';
 import { useTripDetail, useTripMembers } from '@/features/trips/useTrips';
+import { useTripRealtime } from '@/features/trips/useTripRealtime';
 import { formatDateRange, formatTripType } from '@/features/trips/validation';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
@@ -42,6 +43,9 @@ export default function TripDetailScreen() {
 
   const tripQuery = useTripDetail(tripId ?? null);
   const membersQuery = useTripMembers(tripId ?? null);
+
+  // Single trip-level Realtime subscription shared by Expenses, Balances, and trip state.
+  useTripRealtime(tripId ?? null);
 
   if (!isInitializing && !userId) {
     return <Redirect href="/(auth)/sign-in" />;

@@ -6,6 +6,7 @@ import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
+import { settlementQueryKeys } from '@/features/balances/settlementsApi';
 import type { TripMemberView } from '@/features/trips/tripsApi';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
@@ -20,7 +21,6 @@ import {
 import { ExpenseFormModal, KittyFormModal } from './ExpenseModals';
 import { computeTripFinanceSummary, formatPaise } from './money';
 import { useTripExpenses, useTripKittyContributions } from './useExpenses';
-import { useExpensesRealtime } from './useExpensesRealtime';
 
 export interface ExpensesTabProps {
   tripId: string;
@@ -66,8 +66,6 @@ export function ExpensesTab({
 }: ExpensesTabProps) {
   const { colors } = useAppTheme();
   const queryClient = useQueryClient();
-
-  useExpensesRealtime(tripId);
 
   const expensesQuery = useTripExpenses(tripId);
   const kittyQuery = useTripKittyContributions(tripId);
@@ -139,8 +137,11 @@ export function ExpensesTab({
   }, [expenses, kittyRows, filter, userId]);
 
   function refreshAll() {
-    void queryClient.invalidateQueries({ queryKey: expenseQueryKeys.expenses(tripId) });
-    void queryClient.invalidateQueries({ queryKey: expenseQueryKeys.kitty(tripId) });
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: expenseQueryKeys.expenses(tripId) }),
+      queryClient.invalidateQueries({ queryKey: expenseQueryKeys.kitty(tripId) }),
+      queryClient.invalidateQueries({ queryKey: settlementQueryKeys.list(tripId) }),
+    ]);
   }
 
   function scheduleUndo(target: UndoTarget) {
