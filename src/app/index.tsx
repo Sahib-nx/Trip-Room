@@ -155,9 +155,9 @@ export default function TripsHomeScreen() {
         style={({ pressed }) => [pressed && { opacity: 0.85 }]}
         className="border-b border-border bg-card px-4 py-4"
       >
-        <View className="flex-row items-center justify-between gap-3">
-          <View className="flex-1 gap-0.5">
-            <Text variant="heading" numberOfLines={1}>
+        <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <View className="flex-1 min-w-44 gap-0.5">
+            <Text variant="heading">
               {item.name}
             </Text>
             <Text variant="muted">

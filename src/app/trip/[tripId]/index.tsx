@@ -96,7 +96,7 @@ export default function TripDetailScreen() {
       edges={['top', 'left', 'right']}
     >
       {/* Trip header */}
-      <View className="flex-row items-center gap-3 border-b border-border bg-background px-4 py-3">
+      <View className="flex-row flex-wrap items-center gap-2 border-b border-border bg-background px-4 py-3">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to Trips"
@@ -108,12 +108,12 @@ export default function TripDetailScreen() {
           <Text variant="heading">←</Text>
         </Pressable>
 
-        <View className="flex-1 gap-0.5">
-          <Text variant="heading" numberOfLines={1}>
+        <View className="flex-1 min-w-36 gap-0.5">
+          <Text variant="heading">
             {trip ? trip.name : tripQuery.isError ? 'Trip' : 'Loading trip...'}
           </Text>
           {trip ? (
-            <Text variant="muted" numberOfLines={1}>
+            <Text variant="muted">
               {formatTripType(trip.trip_type)} · {formatDateRange(trip.start_date, trip.end_date)}
               {isEnded ? ' · Ended' : ''}
             </Text>

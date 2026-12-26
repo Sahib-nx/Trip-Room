@@ -997,8 +997,8 @@ export default function TripMembersScreen() {
                     const after = stylePreview.afterBalances[m.user_id] ?? 0;
                     const changed = before !== after;
                     return (
-                      <View key={m.user_id} className="flex-row items-center justify-between gap-2">
-                        <Text variant="label" className="flex-1" numberOfLines={1}>
+                      <View key={m.user_id} className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                        <Text variant="label" className="flex-shrink">
                           {memberNameById(m.user_id)}
                         </Text>
                         <Text

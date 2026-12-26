@@ -233,9 +233,9 @@ export function ExpensesTab({
           style={({ pressed }) => [pressed && !isEnded && { opacity: 0.85 }]}
           className="border-b border-border bg-card px-4 py-3.5"
         >
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="flex-1 gap-0.5">
-              <Text variant="heading" numberOfLines={1}>
+          <View className="flex-row flex-wrap items-start justify-between gap-x-3 gap-y-1">
+            <View className="flex-1 min-w-36 gap-0.5">
+              <Text variant="heading">
                 {exp.title}
               </Text>
               <Text variant="muted">
@@ -517,7 +517,7 @@ export function ExpensesTab({
           accessibilityLiveRegion="polite"
           className="mx-4 mb-3 flex-row items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5"
         >
-          <Text variant="label" numberOfLines={1} className="flex-1">
+          <Text variant="label" className="flex-1">
             Deleted {undoTarget.label}
           </Text>
           <Button

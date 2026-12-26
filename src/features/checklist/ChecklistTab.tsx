@@ -228,8 +228,8 @@ export function ChecklistTab({
       >
         <View className="flex-row items-center gap-3">
           <View className="flex-1 gap-1">
-            <View className="flex-row items-center gap-2">
-              <Text variant="heading" numberOfLines={2} className="flex-shrink">
+            <View className="flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <Text variant="heading" className="flex-shrink">
                 {item.name}
               </Text>
               <Text
@@ -426,7 +426,7 @@ export function ChecklistTab({
           accessibilityLiveRegion="polite"
           className="mx-4 mb-3 flex-row items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5"
         >
-          <Text variant="label" numberOfLines={1} className="flex-1">
+          <Text variant="label" className="flex-1">
             Deleted {undoItem.name}
           </Text>
           <Button
