@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
 
 import { CheckSquareIcon } from '@/components/AlpineIcons';
+import { AuroraEmeraldPillFill } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -340,6 +341,7 @@ export function ChecklistTab({
             refreshing={itemsQuery.isRefetching}
             tintColor={colors.primary}
             colors={[colors.primary]}
+            progressBackgroundColor={isDark ? '#0F1D20' : undefined}
             onRefresh={() => void itemsQuery.refetch()}
           />
         }
@@ -364,13 +366,16 @@ export function ChecklistTab({
                     }
                     style={({ pressed }) => [pressed && { opacity: 0.8 }]}
                     className={cn(
-                      'min-h-12 flex-row items-center justify-center gap-1.5 border px-3.5',
+                      'min-h-12 flex-row items-center justify-center gap-1.5 overflow-hidden border px-3.5',
                       isDark ? 'rounded-full' : 'rounded-lg',
                       selected
-                        ? 'border-primary bg-primary'
+                        ? isDark
+                          ? 'border-primary/60 bg-transparent'
+                          : 'border-primary bg-primary'
                         : 'border-input bg-card'
                     )}
                   >
+                    {isDark && selected ? <AuroraEmeraldPillFill /> : null}
                     {isDark && !selected ? (
                       <View
                         className={cn(
@@ -385,7 +390,13 @@ export function ChecklistTab({
                     ) : null}
                     <Text
                       variant="label"
-                      className={selected ? 'text-primary-foreground' : 'text-foreground'}
+                      className={
+                        selected
+                          ? isDark
+                            ? 'text-white'
+                            : 'text-primary-foreground'
+                          : 'text-foreground'
+                      }
                     >
                       {f.label} ({counts[f.value]})
                     </Text>

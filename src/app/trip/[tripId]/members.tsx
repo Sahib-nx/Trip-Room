@@ -16,12 +16,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import * as Clipboard from 'expo-clipboard';
 import {
+  ArrowLeftIcon,
   ClockIcon,
   CopyIcon,
   LeaveIcon,
   ShareIcon,
 } from '@/components/AlpineIcons';
-import { AlpineBackground } from '@/components/GlassComponents';
+import { AlpineBackground, AuroraEmeraldPillFill } from '@/components/GlassComponents';
 import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -410,8 +411,30 @@ export default function TripMembersScreen() {
     <AlpineBackground>
     <SafeAreaView
       style={{ flex: 1, backgroundColor: 'transparent' }}
-      edges={['bottom', 'left', 'right']}
+      edges={['top', 'bottom', 'left', 'right']}
     >
+      {/* Floating transparent header matching Lidwas trip screen */}
+      <View className="flex-row items-center gap-3 px-4 py-2.5">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => router.back()}
+          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+          style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+          className={cn(
+            'min-h-12 min-w-12 shrink-0 items-center justify-center',
+            isDark
+              ? 'h-12 w-12 rounded-full border border-white/15 bg-white/10'
+              : 'rounded-lg'
+          )}
+        >
+          <ArrowLeftIcon size={20} color={colors.foreground} />
+        </Pressable>
+        <Text variant="heading" className="min-w-0 flex-1">
+          Members &amp; invite
+        </Text>
+      </View>
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -671,10 +694,11 @@ export default function TripMembersScreen() {
                         isLinkExpired && { opacity: 0.5 },
                         pressed && !isLinkExpired && { opacity: 0.85 },
                       ]}
-                      className="min-h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary px-5 py-3"
+                      className="min-h-14 flex-row items-center justify-center gap-2 overflow-hidden rounded-full px-5 py-3"
                     >
-                      <ShareIcon size={18} color={colors.primaryForeground} />
-                      <Text className="text-base font-bold text-primary-foreground">
+                      <AuroraEmeraldPillFill />
+                      <ShareIcon size={18} color="#FFFFFF" />
+                      <Text className="text-base font-bold text-white">
                         Share invite (link, code &amp; APK)
                       </Text>
                     </Pressable>

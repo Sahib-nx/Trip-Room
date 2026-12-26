@@ -272,6 +272,7 @@ export default function TripsHomeScreen() {
             refreshing={isRefreshing}
             tintColor={colors.primary}
             colors={[colors.primary]}
+            progressBackgroundColor={isDark ? '#0F1D20' : undefined}
             onRefresh={() => {
               void Promise.all([
                 profileQuery.refetch(),
@@ -430,12 +431,6 @@ export default function TripsHomeScreen() {
                   );
                 })}
               </View>
-            ) : null}
-
-            {profile && trips.length > 0 ? (
-              <Text variant="label" className="text-muted-foreground">
-                Your trips
-              </Text>
             ) : null}
 
             {profile && tripsQuery.isError && trips.length === 0 ? (

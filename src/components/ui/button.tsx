@@ -1,15 +1,13 @@
-import { useId } from 'react';
 import {
   ActivityIndicator,
   Platform,
   Pressable,
   StyleSheet,
-  View,
   type PressableProps,
 } from 'react-native';
 import { cva, type VariantProps } from 'class-variance-authority';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { AuroraEmeraldPillFill } from '@/components/GlassComponents';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
 import { alpineColors, alpineRadius } from '@/theme/alpineTheme';
@@ -64,8 +62,8 @@ export interface ButtonProps
 /**
  * Shared Button primitive:
  * - Light mode: crisp Trail Field Ledger rounded buttons.
- * - Dark mode: Alpine Glassmorphism pill buttons — vibrant emerald gradient for primary CTAs,
- *   frosted translucent pills for outline/secondary, coral glass border for destructive.
+ * - Dark mode: luminous deep aurora emerald-teal gradient pill with crisp white bold text
+ *   (WCAG AA/AAA >= 4.87:1 across every stop), frosted secondary pills, coral glass danger pills.
  * - Guarantees >=48dp touch target, <100ms feedback, and double-tap blocking when loading/disabled.
  */
 export function Button({
@@ -80,8 +78,6 @@ export function Button({
   ...props
 }: ButtonProps) {
   const { colors, isDark } = useAppTheme();
-  const uid = useId().replace(/:/g, '');
-  const gradId = `btn-em-${uid}`;
   const isBlocked = disabled || loading;
 
   const useDarkEmeraldGradient = isDark && variant === 'default' && !isBlocked;
@@ -89,8 +85,9 @@ export function Button({
     isDark && (variant === 'outline' || variant === 'secondary') && !isBlocked;
   const useDarkGlassDanger = isDark && variant === 'destructive' && !isBlocked;
 
-  const spinnerColor =
-    variant === 'secondary' || variant === 'outline' || useDarkGlassDanger
+  const spinnerColor = useDarkEmeraldGradient
+    ? '#FFFFFF'
+    : variant === 'secondary' || variant === 'outline' || useDarkGlassDanger
       ? useDarkGlassDanger
         ? colors.destructive
         : colors.foreground
@@ -109,15 +106,16 @@ export function Button({
       onPress={isBlocked ? undefined : onPress}
       android_ripple={
         Platform.OS === 'android'
-          ? { color: variant === 'outline' ? colors.secondary : 'rgba(255,255,255,0.2)' }
+          ? { color: variant === 'outline' ? colors.secondary : 'rgba(255,255,255,0.22)' }
           : undefined
       }
       style={({ pressed }) => [
         isDark && styles.pill,
+        useDarkEmeraldGradient && styles.emeraldGlow,
         useDarkGlassOutline && styles.darkOutline,
         useDarkGlassDanger && styles.darkDanger,
         isBlocked && { opacity: 0.65 },
-        pressed && !isBlocked && { opacity: 0.85 },
+        pressed && !isBlocked && { opacity: 0.86 },
       ]}
       className={cn(
         buttonVariants({ variant, size }),
@@ -130,26 +128,13 @@ export function Button({
       )}
       {...props}
     >
-      {useDarkEmeraldGradient ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <Defs>
-              <LinearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor={alpineColors.emeraldLight} />
-                <Stop offset="50%" stopColor={alpineColors.emerald} />
-                <Stop offset="100%" stopColor={alpineColors.emeraldDark} />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100" height="100" fill={`url(#${gradId})`} />
-          </Svg>
-        </View>
-      ) : null}
+      {useDarkEmeraldGradient ? <AuroraEmeraldPillFill /> : null}
       {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
       <Text
         className={cn(
           buttonTextVariants({ variant }),
           useDarkGlassDanger && 'text-destructive',
-          useDarkEmeraldGradient && 'font-bold',
+          useDarkEmeraldGradient && 'font-bold text-white',
           isBlocked && 'text-disabled-foreground'
         )}
       >
@@ -164,9 +149,17 @@ const styles = StyleSheet.create({
     borderRadius: alpineRadius.pill,
     overflow: 'hidden',
   },
+  emeraldGlow: {
+    shadowColor: alpineColors.emeraldShadow,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 5,
+  },
   darkOutline: {
     backgroundColor: alpineColors.glassSurfaceButton,
     borderColor: alpineColors.glassBorder,
+    borderTopColor: alpineColors.glassBorderTop,
   },
   darkDanger: {
     backgroundColor: alpineColors.dangerBg,

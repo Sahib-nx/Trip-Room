@@ -12,13 +12,12 @@ import Animated, {
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { SparklesIcon } from '@/components/AlpineIcons';
-import { GlassSpecularEdge } from '@/components/GlassComponents';
+import { GlassSheenFill, GlassSpecularEdge } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
-import { alpineColors } from '@/theme/alpineTheme';
 import type { StructuredTripSummary } from './summaryModel';
 
 export interface AiSummaryCardProps {
@@ -131,8 +130,26 @@ export function AiSummaryCard({
           );
         }
       }}
-      className="relative overflow-hidden rounded-2xl bg-border p-[2px]"
+      className="relative overflow-hidden rounded-2xl p-[1.5px]"
     >
+      {/* Static glowing violet-to-emerald border in dark mode (when idle) */}
+      {isDark && !isLoading ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="triproomAuroraBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+                <Stop offset="0%" stopColor="#818CF8" stopOpacity="0.85" />
+                <Stop offset="55%" stopColor="#6366F1" stopOpacity="0.6" />
+                <Stop offset="100%" stopColor="#34D399" stopOpacity="0.85" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100" height="100" fill="url(#triproomAuroraBorder)" />
+          </Svg>
+        </View>
+      ) : !isDark && !isLoading ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.border }]} />
+      ) : null}
+
       {/* Animated rotating glow (blue, purple, pink, orange) — active ONLY while generating */}
       <Animated.View
         pointerEvents="none"
@@ -161,19 +178,26 @@ export function AiSummaryCard({
         </Animated.View>
       </Animated.View>
 
-      {/* Inner solid Field Ledger surface in light; aurora glass surface in dark mode */}
+      {/* Inner translucent frosted aurora glass surface in dark mode; solid card in light mode */}
       <View
-        style={isDark ? { backgroundColor: alpineColors.glassSurfaceAurora } : undefined}
         className={cn(
-          'gap-3.5 rounded-[14px] p-4',
+          'overflow-hidden gap-3.5 rounded-[14.5px] p-4',
           !isDark && 'bg-card'
         )}
+        style={isDark ? { backgroundColor: 'rgba(18, 28, 44, 0.56)' } : undefined}
       >
-        {isDark ? <GlassSpecularEdge variant="aurora" /> : null}
-        <View className="flex-row flex-wrap items-center justify-between gap-3">
+        {isDark ? (
+          <>
+            <GlassSheenFill variant="aurora" />
+            <GlassSpecularEdge variant="aurora" />
+          </>
+        ) : null}
+        <View className="flex-row items-center justify-between gap-2.5">
           <View className="min-w-0 flex-1 gap-0.5">
             <Text variant="heading">Trip summary</Text>
-            <Text variant="muted">Get expense insights &amp; highlights</Text>
+            <Text className="text-[13px] leading-[18px] text-muted-foreground">
+              Get expense insights &amp; highlights
+            </Text>
           </View>
           {isDark ? (
             <Pressable
@@ -191,10 +215,10 @@ export function AiSummaryCard({
                 (isOffline || isLoading) && { opacity: 0.55 },
                 pressed && !isOffline && !isLoading && { opacity: 0.85 },
               ]}
-              className="min-h-12 flex-row items-center gap-2 rounded-full border border-indigo-300/40 bg-white/10 px-4 py-2.5"
+              className="min-h-12 shrink-0 flex-row items-center gap-1.5 rounded-full border border-indigo-300/45 bg-white/10 px-3 py-2"
             >
-              <SparklesIcon size={16} color={colors.primary} />
-              <Text variant="label" className="text-foreground">
+              <SparklesIcon size={14} color={colors.primary} />
+              <Text className="text-[13px] leading-4 font-semibold text-foreground">
                 {isLoading ? 'Writing...' : summary ? 'Refresh' : 'Summarize with AI'}
               </Text>
             </Pressable>

@@ -1,6 +1,10 @@
 import { StyleSheet, View, type ViewProps } from 'react-native';
 
-import { GlassSpecularEdge, type GlassCardVariant } from '@/components/GlassComponents';
+import {
+  GlassSheenFill,
+  GlassSpecularEdge,
+  type GlassCardVariant,
+} from '@/components/GlassComponents';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
 import { alpineColors, alpineRadius } from '@/theme/alpineTheme';
@@ -13,8 +17,8 @@ export interface CardProps extends ViewProps {
 /**
  * Shared Card surface:
  * - Light mode: Field Ledger flat warm-white surface with hairline border.
- * - Dark mode: Alpine frosted glass surface (translucent teal-slate, 1px border,
- *   crisp 1px top specular highlight, zero GPU BlurView lag).
+ * - Dark mode: milky frosted glass surface (vertical SVG sheen, crisp 1px top specular highlight,
+ *   zero GPU BlurView lag).
  */
 export function Card({ className, variant = 'default', style, children, ...props }: CardProps) {
   const { isDark } = useAppTheme();
@@ -35,13 +39,6 @@ export function Card({ className, variant = 'default', style, children, ...props
     );
   }
 
-  const backgroundColor =
-    variant === 'emerald'
-      ? alpineColors.glassSurfaceEmerald
-      : variant === 'aurora'
-        ? alpineColors.glassSurfaceAurora
-        : alpineColors.glassSurface;
-
   const borderColor =
     variant === 'emerald'
       ? alpineColors.glassBorderEmerald
@@ -49,12 +46,20 @@ export function Card({ className, variant = 'default', style, children, ...props
         ? alpineColors.glassBorderAurora
         : alpineColors.glassBorder;
 
+  const borderTopColor =
+    variant === 'emerald'
+      ? '#5EEAD4'
+      : variant === 'aurora'
+        ? '#A5B4FC'
+        : alpineColors.glassBorderTop;
+
   return (
     <View
       className={cn('p-4', className)}
-      style={[styles.darkCard, { backgroundColor, borderColor }, style]}
+      style={[styles.darkCard, { borderColor, borderTopColor }, style]}
       {...props}
     >
+      <GlassSheenFill variant={variant} />
       <GlassSpecularEdge variant={variant} />
       {children}
     </View>

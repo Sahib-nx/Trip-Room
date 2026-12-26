@@ -5,11 +5,13 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   useWindowDimensions,
   View,
 } from 'react-native';
 
 import { PotIcon, TentIcon, TrailIcon } from '@/components/AlpineIcons';
+import { AuroraEmeraldPillFill } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
@@ -315,7 +317,7 @@ export function ExpensesTab({
                 <Text variant="heading">
                   {exp.title}
                 </Text>
-                <Text variant="muted">
+                <Text className="text-[13px] leading-[18px] text-muted-foreground">
                   Paid by {payerText} · {formatIsoDate(exp.expense_date)}
                 </Text>
                 {mySplit > 0 ? (
@@ -468,6 +470,7 @@ export function ExpensesTab({
             refreshing={expensesQuery.isRefetching || kittyQuery.isRefetching}
             tintColor={colors.primary}
             colors={[colors.primary]}
+            progressBackgroundColor={isDark ? '#0F1D20' : undefined}
             onRefresh={() => {
               void Promise.all([expensesQuery.refetch(), kittyQuery.refetch()]);
             }}
@@ -597,14 +600,13 @@ export function ExpensesTab({
               />
             ) : null}
 
-            {/* Compact single-row separate filter boxes; wraps on very large system fonts */}
-            <View
+            {/* Single-line horizontal scrollable filter pills — generous padding, zero clipping */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
               accessibilityRole="radiogroup"
               accessibilityLabel="Expense filter"
-              className={cn(
-                'flex-row',
-                useStackedSummary ? 'flex-wrap gap-2' : 'items-stretch gap-1.5'
-              )}
+              contentContainerStyle={{ gap: 8, paddingRight: 4 }}
             >
               {FILTERS.map((f) => {
                 const selected = filter === f.value;
@@ -617,14 +619,19 @@ export function ExpensesTab({
                     android_ripple={
                       Platform.OS === 'android' ? { color: colors.secondary } : undefined
                     }
+                    style={{ paddingHorizontal: 16, flexShrink: 0 }}
                     className={cn(
-                      'min-h-12 flex-row items-center justify-center gap-1 border',
+                      'min-h-12 flex-row items-center justify-center gap-1.5 overflow-hidden border py-2',
                       isDark ? 'rounded-full' : 'rounded-lg',
-                      useStackedSummary ? 'px-3.5' : 'flex-1 px-1 py-1.5',
-                      selected ? 'border-primary bg-primary' : 'border-input bg-card'
+                      selected
+                        ? isDark
+                          ? 'border-primary/60 bg-transparent'
+                          : 'border-primary bg-primary'
+                        : 'border-input bg-card'
                     )}
                   >
-                    {isDark && !selected && !useStackedSummary ? (
+                    {isDark && selected ? <AuroraEmeraldPillFill /> : null}
+                    {isDark && !selected ? (
                       <View
                         className={cn(
                           'h-1.5 w-1.5 shrink-0 rounded-full',
@@ -634,9 +641,12 @@ export function ExpensesTab({
                     ) : null}
                     <Text
                       className={cn(
-                        'text-center font-semibold',
-                        useStackedSummary ? 'text-sm leading-5' : 'text-xs leading-4',
-                        selected ? 'text-primary-foreground' : 'text-foreground'
+                        'text-center text-sm leading-5 font-semibold',
+                        selected
+                          ? isDark
+                            ? 'text-white'
+                            : 'text-primary-foreground'
+                          : 'text-foreground'
                       )}
                     >
                       {f.label}
@@ -644,7 +654,7 @@ export function ExpensesTab({
                   </Pressable>
                 );
               })}
-            </View>
+            </ScrollView>
 
             {isEnded ? (
               <StatusBanner

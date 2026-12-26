@@ -565,6 +565,7 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
             refreshing={isRefetching}
             tintColor={colors.primary}
             colors={[colors.primary]}
+            progressBackgroundColor={isDark ? '#0F1D20' : undefined}
             onRefresh={() => {
               void Promise.all([
                 expensesQuery.refetch(),

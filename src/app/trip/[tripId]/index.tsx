@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { ArrowLeftIcon, UsersIcon } from '@/components/AlpineIcons';
-import { AlpineBackground } from '@/components/GlassComponents';
+import { AlpineBackground, AuroraEmeraldPillFill } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -177,18 +178,19 @@ export default function TripDetailScreen() {
               android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
               style={({ pressed }) => [pressed && { opacity: 0.8 }]}
               className={cn(
-                'min-h-12 flex-1 items-center justify-center px-2',
+                'min-h-12 flex-1 items-center justify-center overflow-hidden px-2',
                 isDark
-                  ? cn('rounded-full', selected ? 'bg-primary' : 'bg-transparent')
+                  ? 'rounded-full'
                   : cn('border-b-2', selected ? 'border-primary' : 'border-transparent')
               )}
             >
+              {isDark && selected ? <AuroraEmeraldPillFill /> : null}
               <Text
                 variant="label"
                 className={
                   selected
                     ? isDark
-                      ? 'font-bold text-primary-foreground'
+                      ? 'font-bold text-white'
                       : 'text-primary'
                     : 'text-muted-foreground'
                 }
@@ -303,15 +305,30 @@ export default function TripDetailScreen() {
         </ScrollView>
       )}
 
-      {/* One clearly labelled + Add button (hidden when trip has ended) */}
+      {/* Floating + Add button over subtle bottom fade gradient (hidden when trip has ended) */}
       {trip && !isEnded ? (
         <View
-          style={{
-            paddingBottom: Math.max(insets.bottom, 12),
-            backgroundColor: isDark ? 'rgba(6, 18, 21, 0.86)' : colors.card,
-          }}
-          className="border-t border-border px-4 pt-3"
+          pointerEvents="box-none"
+          style={{ paddingBottom: Math.max(insets.bottom, 14) }}
+          className={cn(
+            'absolute right-0 bottom-0 left-0 px-4 pt-6',
+            !isDark && 'border-t border-border bg-card pt-3'
+          )}
         >
+          {isDark ? (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id="tripFooterFade" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <Stop offset="0%" stopColor="#040B0D" stopOpacity="0" />
+                    <Stop offset="48%" stopColor="#040B0D" stopOpacity="0.72" />
+                    <Stop offset="100%" stopColor="#040B0D" stopOpacity="0.96" />
+                  </LinearGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100" height="100" fill="url(#tripFooterFade)" />
+              </Svg>
+            </View>
+          ) : null}
           <Button
             label={activeTab === 'checklist' ? '+ Add item' : '+ Add'}
             size="lg"

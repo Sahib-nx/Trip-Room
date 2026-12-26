@@ -11,8 +11,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ArrowLeftIcon } from '@/components/AlpineIcons';
 import { AppLogo } from '@/components/AppLogo';
-import { AlpineBackground } from '@/components/GlassComponents';
+import { AlpineBackground, AuroraEmeraldPillFill } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -49,7 +50,7 @@ const THEME_OPTIONS: readonly { value: ThemePreference; label: string }[] = [
 
 export default function ProfileScreen() {
   const { user, userId, isInitializing, signOut } = useAuth();
-  const { preference, resolvedTheme, colors, setPreference } = useAppTheme();
+  const { preference, resolvedTheme, isDark, colors, setPreference } = useAppTheme();
   const { checkNow, isChecking: isCheckingUpdate } = useManualUpdateCheck();
   const { totalUnsyncedCount, isSyncing, syncNow, clearQueueForSignOut } = useOfflineQueue();
   const network = useNetworkStatus();
@@ -244,8 +245,30 @@ export default function ProfileScreen() {
     <AlpineBackground>
     <SafeAreaView
       style={{ flex: 1, backgroundColor: 'transparent' }}
-      edges={['bottom', 'left', 'right']}
+      edges={['top', 'bottom', 'left', 'right']}
     >
+      {/* Floating transparent header with circular frosted back button */}
+      <View className="flex-row items-center gap-3 px-4 py-2.5">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => router.back()}
+          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+          style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+          className={cn(
+            'min-h-12 min-w-12 shrink-0 items-center justify-center',
+            isDark
+              ? 'h-12 w-12 rounded-full border border-white/15 bg-white/10'
+              : 'rounded-lg'
+          )}
+        >
+          <ArrowLeftIcon size={20} color={colors.foreground} />
+        </Pressable>
+        <Text variant="heading" className="min-w-0 flex-1">
+          Profile
+        </Text>
+      </View>
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -372,7 +395,12 @@ export default function ProfileScreen() {
               <View
                 accessibilityRole="radiogroup"
                 accessibilityLabel="Theme preference"
-                className="flex-row gap-2 rounded-lg bg-muted p-1"
+                className={cn(
+                  'flex-row p-1',
+                  isDark
+                    ? 'rounded-full border border-white/15 bg-white/5'
+                    : 'gap-2 rounded-lg bg-muted'
+                )}
               >
                 {THEME_OPTIONS.map((option) => {
                   const selected = preference === option.value;
@@ -388,13 +416,25 @@ export default function ProfileScreen() {
                       }
                       style={({ pressed }) => [pressed && { opacity: 0.8 }]}
                       className={cn(
-                        'min-h-12 flex-1 items-center justify-center rounded-md px-2',
-                        selected ? 'bg-primary' : 'bg-transparent'
+                        'min-h-12 flex-1 items-center justify-center overflow-hidden px-2',
+                        isDark ? 'rounded-full' : 'rounded-md',
+                        selected
+                          ? isDark
+                            ? 'bg-transparent'
+                            : 'bg-primary'
+                          : 'bg-transparent'
                       )}
                     >
+                      {isDark && selected ? <AuroraEmeraldPillFill /> : null}
                       <Text
                         variant="label"
-                        className={selected ? 'text-primary-foreground' : 'text-foreground'}
+                        className={
+                          selected
+                            ? isDark
+                              ? 'font-bold text-white'
+                              : 'text-primary-foreground'
+                            : 'text-foreground'
+                        }
                       >
                         {option.label}
                       </Text>

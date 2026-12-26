@@ -8,34 +8,40 @@ export const alpineColors = {
   bgDeep: '#040B0D',
   bgMid: '#071618',
   bgTop: '#0B2226',
-  mountainFar: '#0A1E22',
-  mountainMid: '#07171A',
-  mountainNear: '#040D10',
-  ridgeGlow: 'rgba(52, 211, 153, 0.16)',
 
-  // Fast translucent glass surfaces (zero GPU BlurView lag on cheap Android)
-  glassSurface: 'rgba(13, 27, 30, 0.72)',
-  glassSurfaceEmerald: 'rgba(12, 46, 38, 0.68)',
-  glassSurfaceAurora: 'rgba(20, 28, 48, 0.72)',
-  glassSurfaceButton: 'rgba(255, 255, 255, 0.08)',
-  glassBorder: 'rgba(255, 255, 255, 0.15)',
-  glassBorderTop: 'rgba(255, 255, 255, 0.30)',
-  glassBorderEmerald: 'rgba(52, 211, 153, 0.50)',
-  glassBorderAurora: 'rgba(129, 140, 248, 0.50)',
+  // Milky frosted glass surfaces (zero GPU BlurView lag on cheap Android)
+  glassSurface: 'rgba(18, 36, 40, 0.44)',
+  glassSurfaceTop: 'rgba(255, 255, 255, 0.13)',
+  glassSurfaceBottom: 'rgba(18, 36, 40, 0.52)',
+  glassSurfaceEmerald: 'rgba(12, 54, 44, 0.52)',
+  glassSurfaceEmeraldTop: 'rgba(52, 211, 153, 0.16)',
+  glassSurfaceEmeraldBottom: 'rgba(10, 42, 35, 0.58)',
+  glassSurfaceAurora: 'rgba(20, 30, 52, 0.52)',
+  glassSurfaceAuroraTop: 'rgba(129, 140, 248, 0.18)',
+  glassSurfaceAuroraBottom: 'rgba(16, 26, 42, 0.58)',
+  glassSurfaceButton: 'rgba(255, 255, 255, 0.10)',
+  glassBorder: 'rgba(255, 255, 255, 0.12)',
+  glassBorderTop: 'rgba(255, 255, 255, 0.28)',
+  glassBorderEmerald: 'rgba(52, 211, 153, 0.48)',
+  glassBorderAurora: 'rgba(129, 140, 248, 0.52)',
   glassBorderDanger: 'rgba(248, 113, 113, 0.50)',
   dangerBg: 'rgba(239, 68, 68, 0.16)',
 
+  // Deep luminous aurora emerald-teal CTA gradient (all stops >= 4.87:1 vs #FFFFFF!)
+  emerald: '#0E6F5B',
+  emeraldLight: '#128067',
+  emeraldDark: '#0A5848',
+  emeraldGloss: 'rgba(255, 255, 255, 0.35)',
+  emeraldShadow: '#129476',
+
   // Accents
-  emerald: '#34D399',
-  emeraldLight: '#5EEAD4',
-  emeraldDark: '#10B981',
   amber: '#FBBF24',
   danger: '#F87171',
 
   // Text
   textPrimary: '#F4F7F6',
   textSecondary: '#A8BAC4',
-  textOnEmerald: '#04221B',
+  textOnEmerald: '#FFFFFF',
 } as const;
 
 export const alpineRadius = {
