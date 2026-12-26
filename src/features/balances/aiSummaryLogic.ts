@@ -111,7 +111,7 @@ export function computeBalanceVersion(input: BalanceVersionInput): string {
     .join(';');
 
   const canonical = [
-    'v1',
+    'v2',
     input.tripId,
     input.splitStyle,
     input.endedAt ?? '',
@@ -124,17 +124,22 @@ export function computeBalanceVersion(input: BalanceVersionInput): string {
   return hashStringDeterministic(canonical);
 }
 
-export function formatPaiseShared(paise: number): string {
+export function formatPaiseShared(
+  paise: number,
+  options: { trimZeroPaise?: boolean } = {}
+): string {
   const intPaise = Math.trunc(paise);
   const isNegative = intPaise < 0;
   const abs = Math.abs(intPaise);
   const whole = String(Math.floor(abs / 100));
-  const frac = String(abs % 100).padStart(2, '0');
+  const rem = abs % 100;
+  const frac = String(rem).padStart(2, '0');
   let grouped = whole;
   if (whole.length > 3) {
     grouped = `${whole.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${whole.slice(-3)}`;
   }
-  return `${isNegative ? '-' : ''}₹${grouped}.${frac}`;
+  const decimals = options.trimZeroPaise && rem === 0 ? '' : `.${frac}`;
+  return `${isNegative ? '-' : ''}₹${grouped}${decimals}`;
 }
 
 export interface CodeSummaryInput {
@@ -147,43 +152,61 @@ export interface CodeSummaryInput {
 }
 
 /**
- * Deterministic simple-English lines written strictly by code.
- * ALWAYS shown first before any AI overview, and used alone if AI is unavailable.
+ * Compact fallback plain-English lines written strictly by code (used by server payload
+ * and tests). The app renders full rich cards from `summaryModel.ts`.
  */
 export function buildCodeSummaryLines(input: CodeSummaryInput): string[] {
   const lines: string[] = [];
 
   if (input.transfers.length === 0 && input.pendingSettlements.length === 0) {
-    lines.push('All settled! Nobody needs to pay anything.');
+    lines.push('Nothing to pay or receive.');
   } else {
     for (const t of input.transfers) {
       lines.push(
-        `${input.getName(t.fromUserId)} pays ${input.getName(t.toUserId)} ${formatPaiseShared(t.amountPaise)}.`
+        `${input.getName(t.fromUserId)} gives ${formatPaiseShared(t.amountPaise, { trimZeroPaise: true })} to ${input.getName(t.toUserId)}.`
       );
-    }
-    if (input.transfers.length === 0) {
-      lines.push('No extra payments needed once pending ones are confirmed.');
     }
   }
 
   for (const p of input.pendingSettlements) {
+    const receiver = input.getName(p.to_user_id);
     lines.push(
-      `Pending: ${input.getName(p.from_user_id)} paid ${input.getName(p.to_user_id)} ${formatPaiseShared(p.amount_paise)} (waiting for confirmation).`
+      `${input.getName(p.from_user_id)} already sent ${formatPaiseShared(p.amount_paise, { trimZeroPaise: true })} to ${receiver}. Waiting for ${receiver} to confirm.`
     );
   }
 
-  lines.push(`Total spent: ${formatPaiseShared(input.tripTotalPaise)}.`);
+  lines.push(`Total spent: ${formatPaiseShared(input.tripTotalPaise, { trimZeroPaise: true })}.`);
 
   if (input.isEnded) {
     lines.push('This trip has ended.');
   }
   if (input.unsyncedCount && input.unsyncedCount > 0) {
     lines.push(
-      `Note: Includes ${input.unsyncedCount} unsynced offline entr${input.unsyncedCount === 1 ? 'y' : 'ies'} on this phone.`
+      `Includes ${input.unsyncedCount} unsynced entr${input.unsyncedCount === 1 ? 'y' : 'ies'} saved on this phone.`
     );
   }
 
   return lines;
+}
+
+export const AI_FALLBACK_LINES: readonly string[] = [
+  'Good journeys feel lighter when friends trust each other along the way.',
+  'Open roads turn small moments into stories worth keeping for years.',
+  'True friends make every trip warmer, calmer, and easier to remember.',
+  'Trust and laughter always outlast the miles we travel together.',
+  'The best memories grow where kindness leads every step of the way.',
+  'Going far feels simple when good company walks beside you.',
+];
+
+/**
+ * Picks a deterministic built-in warm closing line when AI is unavailable or skipped.
+ */
+export function pickFallbackLine(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return AI_FALLBACK_LINES[hash % AI_FALLBACK_LINES.length];
 }
 
 export interface AnonymizedOverviewSpec {
@@ -194,90 +217,67 @@ export interface AnonymizedOverviewSpec {
 }
 
 /**
- * Builds a strictly anonymized prompt containing ONLY placeholders (M1, M2..., C1).
- * NEVER includes real names, usernames, UPI IDs, emails, trip name, or expense titles.
+ * Builds a strictly zero-PII prompt for ONE warm, original closing sentence under 18 words.
+ * NEVER sends names, placeholders, amounts, dates, or expense titles.
  */
-export function buildAnonymizedOverviewSpec(input: {
-  members: readonly BalanceVersionMember[];
-  hasTransfers: boolean;
-  hasPending: boolean;
-  isEnded: boolean;
+export function buildAnonymizedOverviewSpec(_input?: {
+  members?: readonly BalanceVersionMember[];
+  hasTransfers?: boolean;
+  hasPending?: boolean;
+  isEnded?: boolean;
 }): AnonymizedOverviewSpec {
-  const sorted = [...input.members].sort((a, b) => cmp(a.user_id, b.user_id));
-  const placeholders: Record<string, string> = {
-    C1: String(sorted.length),
-  };
-  const requiredPlaceholders: string[] = ['C1'];
-  const allowedPlaceholders: string[] = ['C1'];
-
-  // Include member placeholders M1..Mn for small groups (<=4) so the overview feels personal
-  // without becoming a long robotic list for big groups.
-  const memberTokens: string[] = [];
-  if (sorted.length > 0 && sorted.length <= 4) {
-    sorted.forEach((m, idx) => {
-      const token = `M${idx + 1}`;
-      placeholders[token] = m.display_name;
-      requiredPlaceholders.push(token);
-      allowedPlaceholders.push(token);
-      memberTokens.push(token);
-    });
-  }
-
-  const stateParts = [
-    `group_size_token: C1`,
-    memberTokens.length > 0 ? `member_tokens: ${memberTokens.join(', ')}` : 'member_tokens: none',
-    `has_open_balances: ${input.hasTransfers ? 'yes' : 'no'}`,
-    `has_pending_confirmations: ${input.hasPending ? 'yes' : 'no'}`,
-    `trip_ended: ${input.isEnded ? 'yes' : 'no'}`,
-  ];
-
-  const mustInclude =
-    memberTokens.length > 0
-      ? `Include every token exactly once: ${requiredPlaceholders.join(', ')}.`
-      : `Include the token C1 exactly once.`;
-
   const prompt = [
-    'Write ONE short, warm, friendly English sentence (max 22 words) wrapping up a group trip summary.',
-    'Do NOT write any numbers, digits, currency symbols, or money words (no rs, inr, rupee, paise, amount, total).',
-    'Do NOT write any direction or payment words (no pay, pays, paying, paid, owe, owes, owing, owed, debt, gets, receive, send, transfer).',
-    mustInclude,
-    'Do NOT invent any other placeholder tokens.',
+    'Write ONE original, warm, thoughtful sentence in simple English, strictly under 18 words, about friendship, trust, or journeys.',
+    'Do NOT include any names, places, quotation marks, or famous quotes.',
+    'Do NOT include any numbers, digits, currency symbols, or spelled-out numbers.',
+    'Do NOT include any money, cost, payment, or trip-accounting words.',
     'Return ONLY valid JSON: {"overview": "..."}',
-    '',
-    'Context:',
-    ...stateParts,
   ].join('\n');
 
   return {
     prompt,
-    placeholders,
-    requiredPlaceholders,
-    allowedPlaceholders,
+    placeholders: {},
+    requiredPlaceholders: [],
+    allowedPlaceholders: [],
   };
 }
 
-const DIRECTION_WORDS_RE =
-  /\b(pay|pays|paying|paid|owe|owes|owing|owed|debt|debts|gets?|receive|receives|received|send|sends|sent|transfer|transfers|transferred|refund|reimburse)\b/i;
+const DIRECTION_OR_PAYMENT_WORDS_RE =
+  /\b(pay|pays|paying|paid|owe|owes|owing|owed|debt|debts|gets?|give|gives|given|giving|receive|receives|received|send|sends|sent|transfer|transfers|transferred|refund|reimburse|settle|settled|settlement|split|share|shares|shared|net|holder|contributed|confirmed|balance|balances)\b/i;
 
-const CURRENCY_OR_AMOUNT_WORDS_RE =
-  /[₹$€£]|\b(rs|inr|rupee|rupees|paise|paisa|amount|amounts|total|totals)\b/i;
+const MONEY_OR_ACCOUNTING_WORDS_RE =
+  /[₹$€£]|\b(rs|inr|rupee|rupees|paise|paisa|money|cash|spend|spent|spending|cost|costs|bill|bills|price|prices|budget|expense|expenses|amount|amounts|total|totals|kitty|pot|coin|coins|dollar|dollars|wallet|bank|fee|fees)\b/i;
+
+const NUMBER_WORDS_RE =
+  /\b(zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh|crore)\b/i;
 
 const PLACEHOLDER_TOKEN_RE = /\b[A-Z]+\d+\b/g;
 
 export type OverviewValidationResult =
   | { ok: true; template: string; rendered: string }
-  | { ok: false; reason: 'bad_json' | 'placeholder_mismatch' | 'own_number' | 'direction_word' };
+  | {
+      ok: false;
+      reason:
+        | 'bad_json'
+        | 'placeholder_mismatch'
+        | 'own_number'
+        | 'direction_word'
+        | 'too_long'
+        | 'multi_sentence';
+    };
 
 /**
- * Validates the model's JSON strictly BEFORE substituting real values.
+ * Validates the model's JSON strictly:
+ * - Valid JSON object with string `overview`
+ * - Single sentence, no quotes, strictly under 18 words (1..17)
+ * - No placeholders, no digits/number words, no money/payment/banned words
  */
 export function validateAndRenderOverview(
   rawText: string,
-  spec: AnonymizedOverviewSpec
+  _spec?: AnonymizedOverviewSpec
 ): OverviewValidationResult {
   let parsed: unknown;
   try {
-    // Strip optional markdown code fences only if cleanly wrapped
     const cleaned = rawText
       .trim()
       .replace(/^```(?:json)?\s*/i, '')
@@ -297,46 +297,46 @@ export function validateAndRenderOverview(
   }
 
   const template = (parsed as { overview: string }).overview.trim();
-  if (!template || template.length > 220) {
+  if (!template || template.length > 140) {
     return { ok: false, reason: 'bad_json' };
   }
 
-  // Extract all placeholder tokens found in the model output
-  const foundTokens: string[] = template.match(PLACEHOLDER_TOKEN_RE) ?? [];
-  const allowedSet = new Set(spec.allowedPlaceholders);
-
-  // Reject any extra / unknown / hallucinated placeholder
-  for (const tok of foundTokens) {
-    if (!allowedSet.has(tok)) {
-      return { ok: false, reason: 'placeholder_mismatch' };
-    }
+  // Reject quotes / attribution marks that suggest famous quotes
+  if (/["“”]/.test(template)) {
+    return { ok: false, reason: 'bad_json' };
   }
 
-  // Require every required placeholder to appear at least once (and no missing tokens)
-  for (const req of spec.requiredPlaceholders) {
-    if (!foundTokens.includes(req)) {
-      return { ok: false, reason: 'placeholder_mismatch' };
-    }
+  // Enforce a single sentence
+  if (/[.!?]\s+\S/.test(template)) {
+    return { ok: false, reason: 'multi_sentence' };
   }
 
-  // Reject any model-invented digits/numbers OUTSIDE valid placeholder tokens
-  const withoutPlaceholders = template.replace(PLACEHOLDER_TOKEN_RE, '');
-  if (/\d/.test(withoutPlaceholders) || CURRENCY_OR_AMOUNT_WORDS_RE.test(withoutPlaceholders)) {
+  // Enforce strictly under 18 words (1..17)
+  const words = template.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length >= 18) {
+    return { ok: false, reason: 'too_long' };
+  }
+
+  // Reject any placeholder tokens
+  if (PLACEHOLDER_TOKEN_RE.test(template)) {
+    return { ok: false, reason: 'placeholder_mismatch' };
+  }
+
+  // Reject digits, currency symbols, spelled-out numbers, and money/accounting words
+  if (
+    /\d/.test(template) ||
+    MONEY_OR_ACCOUNTING_WORDS_RE.test(template) ||
+    NUMBER_WORDS_RE.test(template)
+  ) {
     return { ok: false, reason: 'own_number' };
   }
 
-  // Reject any payment direction words (code writes all payment/pending/total lines)
-  if (DIRECTION_WORDS_RE.test(withoutPlaceholders)) {
+  // Reject payment/direction/banned words
+  if (DIRECTION_OR_PAYMENT_WORDS_RE.test(template)) {
     return { ok: false, reason: 'direction_word' };
   }
 
-  // Safe substitution after validation passes
-  let rendered = template;
-  for (const [token, value] of Object.entries(spec.placeholders)) {
-    rendered = rendered.replaceAll(token, value);
-  }
-
-  return { ok: true, template, rendered };
+  return { ok: true, template, rendered: template };
 }
 
 export type AiProviderId = 'gemini' | 'nvidia';
@@ -405,7 +405,7 @@ export async function orchestrateAiSummary(input: {
   config: OrchestratorConfig;
   deps: OrchestratorDeps;
 }): Promise<AiSummaryResult> {
-  // Rule #5: Everyone settled -> do not call any model or consume quota.
+  // Everyone settled -> do not call any model or consume quota.
   if (input.isAllSettled) {
     return {
       balanceVersion: input.balanceVersion,
@@ -419,7 +419,7 @@ export async function orchestrateAiSummary(input: {
     };
   }
 
-  // Rule #3: Check cache FIRST; cache hits don't count toward rate limits.
+  // Check cache FIRST; cache hits don't count toward rate limits.
   const cached = await input.deps.getCachedOverview();
   if (cached) {
     return {
@@ -510,7 +510,7 @@ export async function orchestrateAiSummary(input: {
     };
   }
 
-  // Rule #2: NEVER cache a code fallback so AI is tried again later.
+  // NEVER cache a code fallback so AI is tried again later.
   return {
     balanceVersion: input.balanceVersion,
     codeLines: input.codeLines,

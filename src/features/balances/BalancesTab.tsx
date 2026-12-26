@@ -44,22 +44,26 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { normalizeError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import type { SettlementRow, TripRow } from '@/types/database';
+import { AiSummaryCard } from './AiSummaryCard';
 import { requestAiBalanceSummary } from './aiSummaryApi';
 import {
   buildCodeSummaryLines,
   computeBalanceVersion,
+  pickFallbackLine,
   type AiSummaryResult,
 } from './aiSummaryLogic';
 import {
   applyPendingSettlementCoverage,
-  buildTripSummaryText,
   computeBalancesBreakdown,
   computeNetBalances,
   orderTransfersForUser,
   simplifyBalances,
-  toOrderedMemberBalances,
   type CoveredTransfer,
 } from './balances';
+import {
+  buildStructuredTripSummary,
+  formatStructuredSummaryForShare,
+} from './summaryModel';
 import {
   cancelRecordedCashSettlement,
   cancelSettlement,
@@ -180,11 +184,6 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
     [members, expenses, kittyRows, settlements]
   );
 
-  const orderedBalances = useMemo(
-    () => toOrderedMemberBalances(balancesMap, userId),
-    [balancesMap, userId]
-  );
-
   const breakdown = useMemo(
     () =>
       computeBalancesBreakdown({
@@ -254,6 +253,47 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
   const isAiSummaryOutdated = Boolean(
     aiSummary && aiSummary.balanceVersion !== currentBalanceVersion
   );
+
+  const activeClosingLine = useMemo(() => {
+    if (aiSummary && !isAiSummaryOutdated && aiSummary.overviewText) {
+      return {
+        text: aiSummary.overviewText,
+        source: (aiSummary.source === 'cache' ? 'cache' : 'ai') as 'ai' | 'cache',
+      };
+    }
+    return {
+      text: pickFallbackLine(currentBalanceVersion),
+      source: 'builtin' as const,
+    };
+  }, [aiSummary, isAiSummaryOutdated, currentBalanceVersion]);
+
+  const structuredSummary = useMemo(() => {
+    if (!aiSummary) return null;
+    return buildStructuredTripSummary({
+      memberIds: members.map((m) => m.user_id),
+      expenses,
+      kittyContributions: kittyRows,
+      settlements,
+      currentUserId: userId,
+      getPlainName,
+      forShare: false,
+      isEnded,
+      unsyncedCount: tripQueueCounts.financeUnsynced,
+      closingLine: activeClosingLine.text,
+      closingSource: activeClosingLine.source,
+    });
+  }, [
+    aiSummary,
+    members,
+    expenses,
+    kittyRows,
+    settlements,
+    userId,
+    getPlainName,
+    isEnded,
+    tripQueueCounts.financeUnsynced,
+    activeClosingLine,
+  ]);
 
   function toggleMemberExpanded(memberId: string) {
     setExpandedMemberIds((prev) => ({
@@ -481,41 +521,25 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
     setBannerError(null);
     setIsSharing(true);
     try {
-      const hasFreshAi = Boolean(
-        aiSummary && !isAiSummaryOutdated && aiSummary.overviewText && !hasUnsyncedFinance
-      );
-      const message = hasFreshAi && aiSummary
-        ? [
-            `${trip.name} (${formatTripType(trip.trip_type)})`,
-            `${formatDateRange(trip.start_date, trip.end_date)}${isEnded ? ' · Ended' : ''}`,
-            '',
-            ...aiSummary.codeLines,
-            '',
-            aiSummary.overviewText,
-            '',
-            'Shared via Trip Room',
-          ].join('\n')
-        : [
-            buildTripSummaryText({
-              tripName: trip.name,
-              tripTypeLabel: formatTripType(trip.trip_type),
-              dateRangeLabel: formatDateRange(trip.start_date, trip.end_date),
-              isEnded,
-              tripTotalPaise: financeSummary.tripTotalPaise,
-              kittyRemainingPaise: financeSummary.kittyRemainingPaise,
-              hasKittyActivity:
-                financeSummary.kittyContributedPaise > 0 || financeSummary.kittySpentPaise > 0,
-              balances: orderedBalances,
-              transfers: coveredTransfers,
-              pendingSettlements,
-              getName: getPlainName,
-            }),
-            hasUnsyncedFinance
-              ? `\nNote: Includes ${tripQueueCounts.financeUnsynced} unsynced offline entr${tripQueueCounts.financeUnsynced === 1 ? 'y' : 'ies'} on this phone.`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('');
+      const shareModel = buildStructuredTripSummary({
+        memberIds: members.map((m) => m.user_id),
+        expenses,
+        kittyContributions: kittyRows,
+        settlements,
+        currentUserId: userId,
+        getPlainName,
+        forShare: true,
+        isEnded,
+        unsyncedCount: tripQueueCounts.financeUnsynced,
+        closingLine: activeClosingLine.text,
+        closingSource: activeClosingLine.source,
+      });
+      const message = formatStructuredSummaryForShare(shareModel, {
+        tripName: trip.name,
+        tripTypeLabel: formatTripType(trip.trip_type),
+        dateRangeLabel: formatDateRange(trip.start_date, trip.end_date),
+        isEnded,
+      });
       await Share.share({ message });
     } catch {
       setBannerError('Could not open the share sheet.');
@@ -1025,78 +1049,16 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
           </Card>
         ) : null}
 
-        {/* AI balance summary card (code lines FIRST, short AI overview below) */}
+        {/* Redesigned AI trip summary card */}
         {!isLoadingInitial ? (
-          <Card>
-            <CardContent className="gap-3">
-              <View className="flex-row flex-wrap items-center justify-between gap-2">
-                <Text variant="heading">Balance summary</Text>
-                <Button
-                  label={isSummarizing ? 'Summarizing...' : aiSummary ? 'Refresh summary' : 'Summarize with AI'}
-                  variant="outline"
-                  loading={isSummarizing}
-                  disabled={isOffline}
-                  onPress={() => void handleSummarizeWithAi()}
-                />
-              </View>
-
-              {isOffline && !aiSummary ? (
-                <Text variant="muted">
-                  You are offline. Share summary still works using your saved trip data.
-                </Text>
-              ) : null}
-
-              {aiError ? (
-                <StatusBanner tone="owed" title="Using standard summary" message={aiError} />
-              ) : null}
-
-              {aiSummary ? (
-                <View className="gap-2.5 border-t border-border pt-3">
-                  {isAiSummaryOutdated ? (
-                    <StatusBanner
-                      tone="owed"
-                      title="Outdated — balances changed"
-                      message="Tap Refresh summary to update this summary with the latest balances."
-                    />
-                  ) : null}
-
-                  {/* Rule #1: Code-written payment, pending, and total lines FIRST */}
-                  <View className="gap-1">
-                    {aiSummary.codeLines.map((line, i) => (
-                      <Text key={`${i}:${line}`} variant="default" style={{ fontVariant: ['tabular-nums'] }}>
-                        {line}
-                      </Text>
-                    ))}
-                    {hasUnsyncedFinance &&
-                    !aiSummary.codeLines.some((l) => l.toLowerCase().includes('unsynced')) ? (
-                      <Text variant="muted" className="text-owed">
-                        Note: Includes {tripQueueCounts.financeUnsynced} unsynced offline entr
-                        {tripQueueCounts.financeUnsynced === 1 ? 'y' : 'ies'} on this phone.
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  {/* Short friendly AI overview below code lines */}
-                  {aiSummary.overviewText ? (
-                    <View className="gap-1 rounded-lg bg-muted p-3">
-                      <Text variant="default">{aiSummary.overviewText}</Text>
-                      <Text variant="mono" className="text-muted-foreground">
-                        {aiSummary.source === 'cache' ? 'AI SUMMARY (CACHED)' : 'AI SUMMARY'}
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text variant="mono" className="text-muted-foreground">
-                      {aiSummary.fallbackReason === 'all_settled'
-                        ? 'STANDARD SUMMARY — ALL SETTLED'
-                        : aiSummary.fallbackReason === 'rate_limited'
-                          ? 'STANDARD SUMMARY — AI LIMIT REACHED'
-                          : 'STANDARD SUMMARY'}
-                    </Text>
-                  )}
-                </View>
-              ) : null}
-            </CardContent>
-          </Card>
+          <AiSummaryCard
+            summary={structuredSummary}
+            isLoading={isSummarizing}
+            isOutdated={isAiSummaryOutdated}
+            isOffline={isOffline}
+            errorMessage={aiError}
+            onSummarize={() => void handleSummarizeWithAi()}
+          />
         ) : null}
 
         {/* Share summary & admin End/Reopen trip controls */}
