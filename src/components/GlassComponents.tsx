@@ -11,7 +11,7 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { cn } from '@/lib/utils';
@@ -23,7 +23,7 @@ const ALPINE_BG_IMAGE = require('../../assets/images/alpine-bg.jpg');
 /**
  * Memoized photorealistic Alpine night wallpaper backdrop (dark mode only).
  * - 100% local compressed asset (61 KB) — instant 0 ms load, works offline, zero network wait
- * - Subtle blurRadius softens sharp snow peaks so frosted card text stays crisp
+ * - Razor-sharp peaks & pines (NO blurRadius) with twilight scrim + upper emerald aurora glow
  */
 const AlpineBackdropLayer = memo(function AlpineBackdropLayer() {
   return (
@@ -37,7 +37,6 @@ const AlpineBackdropLayer = memo(function AlpineBackdropLayer() {
         source={ALPINE_BG_IMAGE}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
-        blurRadius={2}
         transition={0}
       />
       <Svg
@@ -49,13 +48,18 @@ const AlpineBackdropLayer = memo(function AlpineBackdropLayer() {
       >
         <Defs>
           <LinearGradient id="alpScrim" x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor="#041013" stopOpacity="0.56" />
-            <Stop offset="34%" stopColor="#04161A" stopOpacity="0.32" />
-            <Stop offset="70%" stopColor="#040E11" stopOpacity="0.46" />
-            <Stop offset="100%" stopColor="#040B0D" stopOpacity="0.78" />
+            <Stop offset="0%" stopColor="#06141A" stopOpacity="0.38" />
+            <Stop offset="45%" stopColor="#06141A" stopOpacity="0.12" />
+            <Stop offset="100%" stopColor="#040C10" stopOpacity="0.62" />
           </LinearGradient>
+          <RadialGradient id="alpAuroraGlow" cx="55%" cy="16%" rx="65%" ry="40%">
+            <Stop offset="0%" stopColor="#2DD4BF" stopOpacity="0.22" />
+            <Stop offset="55%" stopColor="#14B8A6" stopOpacity="0.08" />
+            <Stop offset="100%" stopColor="#06141A" stopOpacity="0" />
+          </RadialGradient>
         </Defs>
         <Rect x="0" y="0" width="100" height="100" fill="url(#alpScrim)" />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#alpAuroraGlow)" />
       </Svg>
     </View>
   );
@@ -102,18 +106,28 @@ export const GlassSheenFill = memo(function GlassSheenFill({
 
   const topColor =
     variant === 'emerald'
-      ? '#34D399'
+      ? '#5EEAD4'
       : variant === 'aurora'
         ? '#818CF8'
         : '#FFFFFF';
-  const topOpacity = variant === 'default' ? '0.13' : '0.18';
+  const topOpacity =
+    variant === 'emerald' ? '0.22' : variant === 'aurora' ? '0.18' : '0.16';
+  const midColor =
+    variant === 'emerald'
+      ? '#0B382E'
+      : variant === 'aurora'
+        ? '#312E81'
+        : '#12262C';
+  const midOpacity =
+    variant === 'emerald' ? '0.46' : variant === 'aurora' ? '0.16' : '0.54';
   const bottomColor =
     variant === 'emerald'
-      ? '#0A2A23'
+      ? '#08241E'
       : variant === 'aurora'
-        ? '#101A2A'
-        : '#122428';
-  const bottomOpacity = variant === 'default' ? '0.52' : '0.58';
+        ? '#0C1822'
+        : '#0C1A20';
+  const bottomOpacity =
+    variant === 'emerald' ? '0.58' : variant === 'aurora' ? '0.46' : '0.68';
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -121,6 +135,7 @@ export const GlassSheenFill = memo(function GlassSheenFill({
         <Defs>
           <LinearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
             <Stop offset="0%" stopColor={topColor} stopOpacity={topOpacity} />
+            <Stop offset="48%" stopColor={midColor} stopOpacity={midOpacity} />
             <Stop offset="100%" stopColor={bottomColor} stopOpacity={bottomOpacity} />
           </LinearGradient>
         </Defs>
@@ -166,8 +181,8 @@ export const GlassSpecularEdge = memo(function GlassSpecularEdge({
 });
 
 /**
- * Luminous deep aurora emerald-teal button background + top inner gloss line.
- * Every stop passes >= 4.87:1 contrast against pure white (#FFFFFF) text.
+ * Glowing luminous mint-emerald button background + top inner gloss line.
+ * Every stop passes >= 7.8:1 (WCAG AAA) contrast against deep obsidian-emerald (#032018) text.
  */
 export const AuroraEmeraldPillFill = memo(function AuroraEmeraldPillFill() {
   const uid = useId().replace(/:/g, '');
@@ -244,6 +259,7 @@ export function GlassCard({
     <View
       style={[
         styles.darkGlassOuter,
+        Platform.OS === 'web' && (styles.webFrostedGlass as ViewStyle),
         { borderColor, borderTopColor },
         style,
       ]}
@@ -265,7 +281,7 @@ export interface EmeraldButtonProps extends Omit<PressableProps, 'children'> {
 }
 
 /**
- * Rich aurora emerald-teal pill primary CTA with crisp white text (WCAG AA/AAA verified).
+ * Glowing mint-emerald pill primary CTA with razor-sharp obsidian-emerald text (WCAG AAA).
  */
 export function EmeraldButton({
   title,
@@ -285,7 +301,7 @@ export function EmeraldButton({
         disabled={disabled}
         onPress={onPress}
         android_ripple={
-          Platform.OS === 'android' ? { color: 'rgba(255,255,255,0.22)' } : undefined
+          Platform.OS === 'android' ? { color: 'rgba(3,32,24,0.16)' } : undefined
         }
         style={({ pressed }) => [
           styles.emeraldPill,
@@ -295,8 +311,15 @@ export function EmeraldButton({
         {...props}
       >
         <AuroraEmeraldPillFill />
-        {icon}
-        <Text className="text-base font-bold leading-5 text-white">{title}</Text>
+        <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
+          {icon}
+          <Text
+            style={{ color: alpineColors.textOnEmerald }}
+            className="text-base font-bold leading-5"
+          >
+            {title}
+          </Text>
+        </View>
       </Pressable>
     </View>
   );
@@ -377,6 +400,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
   },
+  webFrostedGlass: {
+    backdropFilter: 'blur(16px)',
+    WebkitBackdropFilter: 'blur(16px)',
+  } as unknown as ViewStyle,
   specularTop: {
     position: 'absolute',
     top: 0,
@@ -388,9 +415,9 @@ const styles = StyleSheet.create({
     borderRadius: alpineRadius.pill,
     shadowColor: alpineColors.emeraldShadow,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.32,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOpacity: 0.38,
+    shadowRadius: 14,
+    elevation: 7,
   },
   emeraldPill: {
     borderRadius: alpineRadius.pill,

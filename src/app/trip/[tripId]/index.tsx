@@ -187,10 +187,11 @@ export default function TripDetailScreen() {
               {isDark && selected ? <AuroraEmeraldPillFill /> : null}
               <Text
                 variant="label"
+                style={isDark && selected ? { color: '#032018' } : undefined}
                 className={
                   selected
                     ? isDark
-                      ? 'font-bold text-white'
+                      ? 'font-bold'
                       : 'text-primary'
                     : 'text-muted-foreground'
                 }

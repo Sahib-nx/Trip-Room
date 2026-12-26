@@ -640,11 +640,12 @@ export function ExpensesTab({
                       />
                     ) : null}
                     <Text
+                      style={isDark && selected ? { color: '#032018' } : undefined}
                       className={cn(
                         'text-center text-sm leading-5 font-semibold',
                         selected
                           ? isDark
-                            ? 'text-white'
+                            ? 'font-bold'
                             : 'text-primary-foreground'
                           : 'text-foreground'
                       )}

@@ -371,13 +371,13 @@ export default function TripsHomeScreen() {
                 <View className="flex-row gap-2.5">
                   <Button
                     label="+ New trip"
-                    className="flex-1"
+                    className="min-w-0 flex-1 px-3"
                     onPress={() => router.push('/trips/new')}
                   />
                   <Button
                     label="Join with code"
                     variant="outline"
-                    className="flex-1"
+                    className="min-w-0 flex-1 px-3"
                     onPress={() => setJoinCodeOpen(true)}
                   />
                 </View>

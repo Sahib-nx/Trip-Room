@@ -1,4 +1,4 @@
-import { StyleSheet, View, type ViewProps } from 'react-native';
+import { Platform, StyleSheet, View, type ViewProps, type ViewStyle } from 'react-native';
 
 import {
   GlassSheenFill,
@@ -17,8 +17,8 @@ export interface CardProps extends ViewProps {
 /**
  * Shared Card surface:
  * - Light mode: Field Ledger flat warm-white surface with hairline border.
- * - Dark mode: milky frosted glass surface (vertical SVG sheen, crisp 1px top specular highlight,
- *   zero GPU BlurView lag).
+ * - Dark mode: luminous smoked alpine glass (3-stop SVG sheen, crisp 1px top specular highlight,
+ *   true blur(16px) on web preview, zero GPU BlurView lag on Android).
  */
 export function Card({ className, variant = 'default', style, children, ...props }: CardProps) {
   const { isDark } = useAppTheme();
@@ -56,7 +56,12 @@ export function Card({ className, variant = 'default', style, children, ...props
   return (
     <View
       className={cn('p-4', className)}
-      style={[styles.darkCard, { borderColor, borderTopColor }, style]}
+      style={[
+        styles.darkCard,
+        Platform.OS === 'web' && (styles.webFrosted as ViewStyle),
+        { borderColor, borderTopColor },
+        style,
+      ]}
       {...props}
     >
       <GlassSheenFill variant={variant} />
@@ -84,4 +89,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
   },
+  webFrosted: {
+    backdropFilter: 'blur(16px)',
+    WebkitBackdropFilter: 'blur(16px)',
+  } as unknown as ViewStyle,
 });

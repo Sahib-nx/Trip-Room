@@ -428,10 +428,11 @@ export default function ProfileScreen() {
                       {isDark && selected ? <AuroraEmeraldPillFill /> : null}
                       <Text
                         variant="label"
+                        style={isDark && selected ? { color: '#032018' } : undefined}
                         className={
                           selected
                             ? isDark
-                              ? 'font-bold text-white'
+                              ? 'font-bold'
                               : 'text-primary-foreground'
                             : 'text-foreground'
                         }

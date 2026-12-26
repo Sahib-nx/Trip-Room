@@ -639,8 +639,20 @@ export default function TripMembersScreen() {
             <CardContent className="gap-4">
               {inviteLink && deepLink ? (
                 <>
-                  <View className="items-center rounded-xl border border-border bg-white p-4">
-                    <QRCode value={deepLink} size={180} color="#1A1E1B" backgroundColor="#FFFFFF" />
+                  <View
+                    style={{
+                      alignSelf: 'center',
+                      width: 202,
+                      height: 202,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    className={cn(
+                      'rounded-2xl border bg-white',
+                      isDark ? 'border-white/25' : 'border-border'
+                    )}
+                  >
+                    <QRCode value={deepLink} size={172} color="#1A1E1B" backgroundColor="#FFFFFF" />
                   </View>
 
                   <View
@@ -697,10 +709,12 @@ export default function TripMembersScreen() {
                       className="min-h-14 flex-row items-center justify-center gap-2 overflow-hidden rounded-full px-5 py-3"
                     >
                       <AuroraEmeraldPillFill />
-                      <ShareIcon size={18} color="#FFFFFF" />
-                      <Text className="text-base font-bold text-white">
-                        Share invite (link, code &amp; APK)
-                      </Text>
+                      <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
+                        <ShareIcon size={18} color="#032018" />
+                        <Text style={{ color: '#032018' }} className="text-base font-bold">
+                          Share invite (link, code &amp; APK)
+                        </Text>
+                      </View>
                     </Pressable>
                   ) : (
                     <Button

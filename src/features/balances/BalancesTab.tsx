@@ -702,9 +702,13 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                   <CardContent className="gap-3">
                     <View className={cn('gap-1', !iPay && isDark && 'items-center')}>
                       <Text
-                        variant="title"
-                        style={{ fontVariant: ['tabular-nums'] }}
+                        style={{
+                          fontSize: 20,
+                          lineHeight: 26,
+                          fontVariant: ['tabular-nums'],
+                        }}
                         className={cn(
+                          'font-bold',
                           !iPay && isDark && 'text-center',
                           iPay ? 'text-owed' : 'text-primary'
                         )}
@@ -771,7 +775,12 @@ export function BalancesTab({ trip, userId, members, isAdmin, isOffline }: Balan
                         )}
                       </View>
                     ) : !fullyCoveredByPending ? (
-                      <View className={cn('border-t border-border pt-3', isDark && 'items-center')}>
+                      <View
+                        className={cn(
+                          'border-t pt-3',
+                          isDark ? 'items-center border-white/15' : 'border-border'
+                        )}
+                      >
                         {isDark ? (
                           <Pressable
                             accessibilityRole="button"

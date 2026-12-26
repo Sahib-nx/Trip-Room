@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -138,9 +138,9 @@ export function AiSummaryCard({
           <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id="triproomAuroraBorder" x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor="#818CF8" stopOpacity="0.85" />
-                <Stop offset="55%" stopColor="#6366F1" stopOpacity="0.6" />
-                <Stop offset="100%" stopColor="#34D399" stopOpacity="0.85" />
+                <Stop offset="0%" stopColor="#A5B4FC" stopOpacity="0.92" />
+                <Stop offset="48%" stopColor="#818CF8" stopOpacity="0.62" />
+                <Stop offset="100%" stopColor="#34D399" stopOpacity="0.88" />
               </LinearGradient>
             </Defs>
             <Rect x="0" y="0" width="100" height="100" fill="url(#triproomAuroraBorder)" />
@@ -178,13 +178,24 @@ export function AiSummaryCard({
         </Animated.View>
       </Animated.View>
 
-      {/* Inner translucent frosted aurora glass surface in dark mode; solid card in light mode */}
+      {/* Inner translucent iridescent frosted glass in dark mode; solid card in light mode */}
       <View
         className={cn(
           'overflow-hidden gap-3.5 rounded-[14.5px] p-4',
           !isDark && 'bg-card'
         )}
-        style={isDark ? { backgroundColor: 'rgba(18, 28, 44, 0.56)' } : undefined}
+        style={
+          isDark
+            ? [
+                { backgroundColor: 'rgba(99, 102, 241, 0.16)' },
+                Platform.OS === 'web' &&
+                  ({
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                  } as unknown as ViewStyle),
+              ]
+            : undefined
+        }
       >
         {isDark ? (
           <>
@@ -212,10 +223,14 @@ export function AiSummaryCard({
                 Platform.OS === 'android' ? { color: colors.secondary } : undefined
               }
               style={({ pressed }) => [
+                {
+                  borderColor: 'rgba(255, 255, 255, 0.34)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                },
                 (isOffline || isLoading) && { opacity: 0.55 },
                 pressed && !isOffline && !isLoading && { opacity: 0.85 },
               ]}
-              className="min-h-12 shrink-0 flex-row items-center gap-1.5 rounded-full border border-indigo-300/45 bg-white/10 px-3 py-2"
+              className="min-h-12 shrink-0 flex-row items-center gap-1.5 rounded-full border px-3.5 py-2"
             >
               <SparklesIcon size={14} color={colors.primary} />
               <Text className="text-[13px] leading-4 font-semibold text-foreground">

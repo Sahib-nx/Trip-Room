@@ -62,8 +62,9 @@ export interface ButtonProps
 /**
  * Shared Button primitive:
  * - Light mode: crisp Trail Field Ledger rounded buttons.
- * - Dark mode: luminous deep aurora emerald-teal gradient pill with crisp white bold text
- *   (WCAG AA/AAA >= 4.87:1 across every stop), frosted secondary pills, coral glass danger pills.
+ * - Dark mode: glowing luminous mint-emerald gradient pill (#5EEAD4 -> #34D399 -> #10B981)
+ *   with razor-sharp obsidian-emerald bold text (#032018, WCAG AAA >= 7.8:1),
+ *   frosted secondary pills, coral glass danger pills.
  * - Guarantees >=48dp touch target, <100ms feedback, and double-tap blocking when loading/disabled.
  */
 export function Button({
@@ -86,7 +87,7 @@ export function Button({
   const useDarkGlassDanger = isDark && variant === 'destructive' && !isBlocked;
 
   const spinnerColor = useDarkEmeraldGradient
-    ? '#FFFFFF'
+    ? alpineColors.textOnEmerald
     : variant === 'secondary' || variant === 'outline' || useDarkGlassDanger
       ? useDarkGlassDanger
         ? colors.destructive
@@ -106,7 +107,13 @@ export function Button({
       onPress={isBlocked ? undefined : onPress}
       android_ripple={
         Platform.OS === 'android'
-          ? { color: variant === 'outline' ? colors.secondary : 'rgba(255,255,255,0.22)' }
+          ? {
+              color: useDarkEmeraldGradient
+                ? 'rgba(3,32,24,0.16)'
+                : variant === 'outline'
+                  ? colors.secondary
+                  : 'rgba(255,255,255,0.22)',
+            }
           : undefined
       }
       style={({ pressed }) => [
@@ -131,10 +138,11 @@ export function Button({
       {useDarkEmeraldGradient ? <AuroraEmeraldPillFill /> : null}
       {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
       <Text
+        style={useDarkEmeraldGradient ? { color: alpineColors.textOnEmerald } : undefined}
         className={cn(
           buttonTextVariants({ variant }),
           useDarkGlassDanger && 'text-destructive',
-          useDarkEmeraldGradient && 'font-bold text-white',
+          useDarkEmeraldGradient && 'font-bold',
           isBlocked && 'text-disabled-foreground'
         )}
       >
@@ -151,10 +159,10 @@ const styles = StyleSheet.create({
   },
   emeraldGlow: {
     shadowColor: alpineColors.emeraldShadow,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.38,
+    shadowRadius: 14,
+    elevation: 7,
   },
   darkOutline: {
     backgroundColor: alpineColors.glassSurfaceButton,

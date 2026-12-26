@@ -4,7 +4,8 @@ import { Redirect, useRouter } from 'expo-router';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AlpineBackground } from '@/components/GlassComponents';
+import { ArrowLeftIcon } from '@/components/AlpineIcons';
+import { AlpineBackground, AuroraEmeraldPillFill } from '@/components/GlassComponents';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -33,7 +34,7 @@ const TRIP_TYPES: readonly { value: TripType; label: string }[] = [
 
 export default function NewTripScreen() {
   const { userId, isInitializing } = useAuth();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const network = useNetworkStatus();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -96,8 +97,30 @@ export default function NewTripScreen() {
     <AlpineBackground>
     <SafeAreaView
       style={{ flex: 1, backgroundColor: 'transparent' }}
-      edges={['bottom', 'left', 'right']}
+      edges={['top', 'bottom', 'left', 'right']}
     >
+      {/* Floating transparent header with circular frosted back button */}
+      <View className="flex-row items-center gap-3 px-4 py-2.5">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => router.back()}
+          android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
+          style={({ pressed }) => [pressed && { opacity: 0.7 }]}
+          className={cn(
+            'min-h-12 min-w-12 shrink-0 items-center justify-center',
+            isDark
+              ? 'h-12 w-12 rounded-full border border-white/15 bg-white/10'
+              : 'rounded-lg'
+          )}
+        >
+          <ArrowLeftIcon size={20} color={colors.foreground} />
+        </Pressable>
+        <Text variant="heading" className="min-w-0 flex-1">
+          New trip
+        </Text>
+      </View>
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -140,7 +163,12 @@ export default function NewTripScreen() {
                 <View
                   accessibilityRole="radiogroup"
                   accessibilityLabel="Trip type"
-                  className="flex-row gap-2 rounded-lg bg-muted p-1"
+                  className={cn(
+                    'flex-row p-1',
+                    isDark
+                      ? 'rounded-full border border-white/15 bg-white/5'
+                      : 'gap-2 rounded-lg bg-muted'
+                  )}
                 >
                   {TRIP_TYPES.map((option) => {
                     const selected = tripType === option.value;
@@ -156,13 +184,26 @@ export default function NewTripScreen() {
                         }
                         style={({ pressed }) => [pressed && { opacity: 0.8 }]}
                         className={cn(
-                          'min-h-12 flex-1 items-center justify-center rounded-md px-2',
-                          selected ? 'bg-primary' : 'bg-transparent'
+                          'min-h-12 flex-1 items-center justify-center overflow-hidden px-2',
+                          isDark ? 'rounded-full' : 'rounded-md',
+                          selected
+                            ? isDark
+                              ? 'bg-transparent'
+                              : 'bg-primary'
+                            : 'bg-transparent'
                         )}
                       >
+                        {isDark && selected ? <AuroraEmeraldPillFill /> : null}
                         <Text
                           variant="label"
-                          className={selected ? 'text-primary-foreground' : 'text-foreground'}
+                          style={isDark && selected ? { color: '#032018' } : undefined}
+                          className={
+                            selected
+                              ? isDark
+                                ? 'font-bold'
+                                : 'text-primary-foreground'
+                              : 'text-foreground'
+                          }
                         >
                           {option.label}
                         </Text>

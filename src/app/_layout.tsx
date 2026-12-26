@@ -58,13 +58,14 @@ function AppShell() {
                 <Stack.Screen name="(auth)/sign-in" />
                 <Stack.Screen name="(auth)/onboarding" />
                 <Stack.Screen name="profile" options={{ headerShown: false }} />
-                <Stack.Screen name="trips/new" options={{ ...stackHeaderOptions, title: 'New trip' }} />
+                <Stack.Screen name="trips/new" options={{ headerShown: false }} />
                 <Stack.Screen name="trip/[tripId]/index" options={{ headerShown: false }} />
                 <Stack.Screen name="trip/[tripId]/members" options={{ headerShown: false }} />
                 <Stack.Screen
                   name="invite/[token]"
                   options={{ ...stackHeaderOptions, title: 'Trip invitation' }}
                 />
+                <Stack.Screen name="preview" options={{ headerShown: false }} />
               </Stack>
               <PortalHost />
             </ThemeProvider>

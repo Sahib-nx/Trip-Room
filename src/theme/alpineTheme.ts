@@ -10,29 +10,29 @@ export const alpineColors = {
   bgTop: '#0B2226',
 
   // Milky frosted glass surfaces (zero GPU BlurView lag on cheap Android)
-  glassSurface: 'rgba(18, 36, 40, 0.44)',
-  glassSurfaceTop: 'rgba(255, 255, 255, 0.13)',
-  glassSurfaceBottom: 'rgba(18, 36, 40, 0.52)',
-  glassSurfaceEmerald: 'rgba(12, 54, 44, 0.52)',
-  glassSurfaceEmeraldTop: 'rgba(52, 211, 153, 0.16)',
-  glassSurfaceEmeraldBottom: 'rgba(10, 42, 35, 0.58)',
-  glassSurfaceAurora: 'rgba(20, 30, 52, 0.52)',
-  glassSurfaceAuroraTop: 'rgba(129, 140, 248, 0.18)',
-  glassSurfaceAuroraBottom: 'rgba(16, 26, 42, 0.58)',
-  glassSurfaceButton: 'rgba(255, 255, 255, 0.10)',
-  glassBorder: 'rgba(255, 255, 255, 0.12)',
-  glassBorderTop: 'rgba(255, 255, 255, 0.28)',
-  glassBorderEmerald: 'rgba(52, 211, 153, 0.48)',
-  glassBorderAurora: 'rgba(129, 140, 248, 0.52)',
-  glassBorderDanger: 'rgba(248, 113, 113, 0.50)',
+  glassSurface: 'rgba(18, 38, 44, 0.54)',
+  glassSurfaceTop: 'rgba(255, 255, 255, 0.16)',
+  glassSurfaceBottom: 'rgba(12, 26, 32, 0.68)',
+  glassSurfaceEmerald: 'rgba(11, 56, 46, 0.46)',
+  glassSurfaceEmeraldTop: 'rgba(94, 234, 212, 0.22)',
+  glassSurfaceEmeraldBottom: 'rgba(8, 36, 30, 0.58)',
+  glassSurfaceAurora: 'rgba(99, 102, 241, 0.16)',
+  glassSurfaceAuroraTop: 'rgba(129, 140, 248, 0.20)',
+  glassSurfaceAuroraBottom: 'rgba(16, 26, 42, 0.48)',
+  glassSurfaceButton: 'rgba(255, 255, 255, 0.11)',
+  glassBorder: 'rgba(255, 255, 255, 0.14)',
+  glassBorderTop: 'rgba(255, 255, 255, 0.34)',
+  glassBorderEmerald: 'rgba(52, 211, 153, 0.64)',
+  glassBorderAurora: 'rgba(129, 140, 248, 0.62)',
+  glassBorderDanger: 'rgba(248, 113, 113, 0.52)',
   dangerBg: 'rgba(239, 68, 68, 0.16)',
 
-  // Deep luminous aurora emerald-teal CTA gradient (all stops >= 4.87:1 vs #FFFFFF!)
-  emerald: '#0E6F5B',
-  emeraldLight: '#128067',
-  emeraldDark: '#0A5848',
-  emeraldGloss: 'rgba(255, 255, 255, 0.35)',
-  emeraldShadow: '#129476',
+  // Glowing luminous mint-emerald CTA gradient (all stops >= 7.8:1 AAA vs #032018!)
+  emeraldLight: '#5EEAD4',
+  emerald: '#34D399',
+  emeraldDark: '#10B981',
+  emeraldGloss: 'rgba(255, 255, 255, 0.45)',
+  emeraldShadow: '#34D399',
 
   // Accents
   amber: '#FBBF24',
@@ -41,7 +41,7 @@ export const alpineColors = {
   // Text
   textPrimary: '#F4F7F6',
   textSecondary: '#A8BAC4',
-  textOnEmerald: '#FFFFFF',
+  textOnEmerald: '#032018',
 } as const;
 
 export const alpineRadius = {

@@ -390,10 +390,11 @@ export function ChecklistTab({
                     ) : null}
                     <Text
                       variant="label"
+                      style={isDark && selected ? { color: '#032018' } : undefined}
                       className={
                         selected
                           ? isDark
-                            ? 'text-white'
+                            ? 'font-bold'
                             : 'text-primary-foreground'
                           : 'text-foreground'
                       }
