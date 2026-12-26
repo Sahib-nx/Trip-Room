@@ -98,37 +98,31 @@ function requireClient() {
 export async function fetchMyTrips(userId: string, signal?: AbortSignal): Promise<MyTripListItem[]> {
   const client = requireClient();
 
-  let memberQuery = client
+  // Single PostgREST embedded join (trip_members -> trips) eliminates the 2-step waterfall.
+  // Returns the exact same MyTripListItem[] shape so older persisted caches stay compatible.
+  let query = client
     .from('trip_members')
-    .select('trip_id, role')
+    .select(`role, trips (${TRIP_COLUMNS})`)
     .eq('user_id', userId);
-  if (signal) memberQuery = memberQuery.abortSignal(signal);
+  if (signal) query = query.abortSignal(signal);
 
-  const { data: memberships, error: memberError } = await memberQuery;
-  if (memberError) throw normalizeError(memberError);
-  if (!memberships || memberships.length === 0) return [];
+  const { data, error } = await query;
+  if (error) throw normalizeError(error);
+  if (!data || data.length === 0) return [];
 
-  const roleByTrip = new Map<string, TripMemberRole>();
-  const tripIds: string[] = [];
-  for (const row of memberships) {
-    tripIds.push(row.trip_id);
-    roleByTrip.set(row.trip_id, row.role);
+  const items: MyTripListItem[] = [];
+  for (const row of data) {
+    const joined = Array.isArray(row.trips) ? row.trips[0] : row.trips;
+    if (!joined) continue;
+    items.push({
+      ...joined,
+      myRole: row.role ?? 'member',
+    });
   }
 
-  let tripsQuery = client
-    .from('trips')
-    .select(TRIP_COLUMNS)
-    .in('id', tripIds)
-    .order('start_date', { ascending: false });
-  if (signal) tripsQuery = tripsQuery.abortSignal(signal);
-
-  const { data: trips, error: tripsError } = await tripsQuery;
-  if (tripsError) throw normalizeError(tripsError);
-
-  return (trips ?? []).map((trip) => ({
-    ...trip,
-    myRole: roleByTrip.get(trip.id) ?? 'member',
-  }));
+  return items.sort((a, b) =>
+    a.start_date < b.start_date ? 1 : a.start_date > b.start_date ? -1 : 0
+  );
 }
 
 export async function fetchMyPendingInvitations(

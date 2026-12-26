@@ -261,7 +261,15 @@ export type Database = {
         Update: {
           role?: TripMemberRole;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: 'trip_members_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       trip_invitations: {
         Row: TripInvitationRow;

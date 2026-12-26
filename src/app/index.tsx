@@ -47,8 +47,10 @@ export default function TripsHomeScreen() {
   const router = useRouter();
 
   const profileQuery = useMyProfile(userId);
-  const tripsQuery = useMyTrips(profileQuery.profile ? userId : null);
-  const invitesQuery = useMyPendingInvitations(profileQuery.profile ? userId : null);
+  // Start trips & invitations in parallel with profile (off userId) to remove the extra waterfall wave.
+  // Auth/onboarding guards below still hold: missing profile redirects cleanly to onboarding.
+  const tripsQuery = useMyTrips(userId);
+  const invitesQuery = useMyPendingInvitations(userId);
   const respondMutation = useRespondToInvitation(userId);
 
   const [joinCodeOpen, setJoinCodeOpen] = useState(false);
