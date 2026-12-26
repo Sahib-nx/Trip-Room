@@ -10,8 +10,8 @@ import {
   View,
 } from 'react-native';
 
-import { PotIcon, TentIcon, TrailIcon } from '@/components/AlpineIcons';
 import { AuroraEmeraldPillFill } from '@/components/GlassComponents';
+import { MemberAvatar } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
@@ -118,13 +118,33 @@ export function ExpensesTab({
     };
   }, []);
 
-  const memberName = useMemo(() => {
-    const map = new Map<string, string>();
+  const memberMap = useMemo(() => {
+    const map = new Map<string, TripMemberView>();
     for (const m of members) {
-      map.set(m.user_id, m.user_id === userId ? 'You' : m.display_name);
+      map.set(m.user_id, m);
     }
-    return (id: string | null) => (id ? map.get(id) ?? 'Member' : 'Member');
-  }, [members, userId]);
+    return map;
+  }, [members]);
+
+  const memberName = useMemo(
+    () => (id: string | null) => {
+      if (!id) return 'Member';
+      const m = memberMap.get(id);
+      return m ? (m.user_id === userId ? 'You' : m.display_name) : 'Member';
+    },
+    [memberMap, userId]
+  );
+
+  const memberAvatarInfo = useMemo(
+    () => (id: string | null) => {
+      const m = id ? memberMap.get(id) : undefined;
+      return {
+        name: m?.display_name ?? 'Member',
+        avatarPath: m?.avatar_path ?? null,
+      };
+    },
+    [memberMap]
+  );
 
   const serverExpenses = useMemo(() => expensesQuery.data ?? [], [expensesQuery.data]);
   const serverKittyRows = useMemo(() => kittyQuery.data ?? [], [kittyQuery.data]);
@@ -273,6 +293,8 @@ export function ExpensesTab({
     if (entry.kind === 'expense') {
       const exp = entry.item;
       const mySplit = exp.splits.find((s) => s.user_id === userId)?.amount_paise ?? 0;
+      const payerId = exp.payment_source === 'kitty' ? exp.kitty_holder_id : exp.paid_by;
+      const payerAvatar = memberAvatarInfo(payerId);
       const payerText =
         exp.payment_source === 'kitty'
           ? `Kitty (${memberName(exp.kitty_holder_id)})`
@@ -291,6 +313,7 @@ export function ExpensesTab({
             isDark && {
               backgroundColor: alpineColors.glassSurface,
               borderColor: alpineColors.glassBorder,
+              borderTopColor: alpineColors.glassBorderTop,
               borderWidth: 1,
               borderRadius: 16,
               marginBottom: 8,
@@ -302,16 +325,13 @@ export function ExpensesTab({
             !isDark && 'border-b border-border bg-card'
           )}
         >
-          <View className="flex-row items-start gap-3">
-            {isDark ? (
-              <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/15">
-                {exp.title.length % 2 === 0 ? (
-                  <TentIcon size={22} color={colors.primary} />
-                ) : (
-                  <TrailIcon size={22} color={colors.primary} />
-                )}
-              </View>
-            ) : null}
+          <View className="flex-row items-center gap-3">
+            <MemberAvatar
+              name={payerAvatar.name}
+              avatarPath={payerAvatar.avatarPath}
+              size={42}
+              className={exp.payment_source === 'kitty' ? 'border-2 border-owed' : undefined}
+            />
             <View className="min-w-0 flex-1 flex-row flex-wrap items-start justify-between gap-x-3 gap-y-1">
               <View className="flex-1 min-w-36 gap-0.5">
                 <Text variant="heading">
@@ -374,6 +394,7 @@ export function ExpensesTab({
     }
 
     const k = entry.item;
+    const contributorAvatar = memberAvatarInfo(k.contributor_id);
     return (
       <Pressable
         accessibilityRole="button"
@@ -387,6 +408,7 @@ export function ExpensesTab({
           isDark && {
             backgroundColor: alpineColors.glassSurface,
             borderColor: alpineColors.glassBorder,
+            borderTopColor: alpineColors.glassBorderTop,
             borderWidth: 1,
             borderRadius: 16,
             marginBottom: 8,
@@ -398,12 +420,13 @@ export function ExpensesTab({
           !isDark && 'border-b border-border bg-card'
         )}
       >
-        <View className="flex-row items-start gap-3">
-          {isDark ? (
-            <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-owed/40 bg-owed/15">
-              <PotIcon size={21} color={colors.owed} />
-            </View>
-          ) : null}
+        <View className="flex-row items-center gap-3">
+          <MemberAvatar
+            name={contributorAvatar.name}
+            avatarPath={contributorAvatar.avatarPath}
+            size={42}
+            highlightRing
+          />
           <View className="min-w-0 flex-1 flex-row items-start justify-between gap-3">
             <View className="flex-1 gap-0.5">
               <Text variant="label" className="text-primary">
@@ -640,7 +663,7 @@ export function ExpensesTab({
                       />
                     ) : null}
                     <Text
-                      style={isDark && selected ? { color: '#032018' } : undefined}
+                      style={isDark && selected ? { color: '#FFFFFF' } : undefined}
                       className={cn(
                         'text-center text-sm leading-5 font-semibold',
                         selected

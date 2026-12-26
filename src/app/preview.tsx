@@ -17,11 +17,7 @@ import {
   LeaveIcon,
   MountainIcon,
   PinIcon,
-  PotIcon,
   ShareIcon,
-  TentIcon,
-  TrailIcon,
-  UsersIcon,
 } from '@/components/AlpineIcons';
 import { AppLogo } from '@/components/AppLogo';
 import {
@@ -29,7 +25,7 @@ import {
   AuroraEmeraldPillFill,
   GlassCard,
 } from '@/components/GlassComponents';
-import { MemberAvatar } from '@/components/MemberAvatar';
+import { MemberAvatar, StackedMemberAvatars } from '@/components/MemberAvatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDivider, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -185,10 +181,10 @@ function DevPreviewContent() {
         {screen === 'trips' ? (
           <ScrollView className="flex-1 bg-transparent" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
             <View className="flex-row items-center justify-between gap-3">
-              <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+              <View className="min-w-0 flex-1 flex-row items-center gap-3">
                 {isDark ? (
-                  <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/35 bg-primary/10">
-                    <MountainIcon size={22} color={colors.primary} />
+                  <View className="shrink-0 items-center justify-center">
+                    <MountainIcon size={32} color="#5EEAD4" strokeWidth={2} />
                   </View>
                 ) : (
                   <AppLogo variant="badge" size={38} />
@@ -201,7 +197,7 @@ function DevPreviewContent() {
                   </View>
                 </View>
               </View>
-              <MemberAvatar name="Sahib" size={44} highlightRing={isDark} />
+              <MemberAvatar name="Sahib" size={48} highlightRing={isDark} />
             </View>
 
             <View className="flex-row gap-2.5">
@@ -215,36 +211,61 @@ function DevPreviewContent() {
             </View>
 
             <GlassCard>
-              <View className="flex-row items-start gap-3">
+              <View className="flex-row items-center gap-3.5">
                 {isDark ? (
                   <Image
                     source={TRIP_COVER_ALPINE}
-                    style={{ width: 68, height: 68, borderRadius: 14 }}
+                    style={{ width: 88, height: 88, borderRadius: 16 }}
                     contentFit="cover"
                   />
                 ) : null}
-                <View className="min-w-0 flex-1 gap-1.5">
-                  <View className="flex-row items-start justify-between gap-2">
-                    <Text variant="heading" className="flex-1">
-                      Lidwas
-                    </Text>
+                <View className="min-w-0 flex-1 gap-2">
+                  <View className="flex-row items-center justify-between gap-2">
+                    <View className="min-w-0 flex-1 gap-1">
+                      <Text variant="heading" className="text-[20px] leading-6">
+                        Lidwas
+                      </Text>
+                      <View className="flex-row items-center gap-1.5">
+                        <CalendarIcon size={14} color={colors.mutedForeground} />
+                        <Text variant="muted">Trip · 26 Dec 2026</Text>
+                      </View>
+                    </View>
                     {isDark ? (
-                      <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/80">
-                        <ArrowRightIcon size={14} color={colors.foreground} />
+                      <View
+                        style={{
+                          borderColor: 'rgba(255, 255, 255, 0.28)',
+                          backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                        }}
+                        className="h-9 w-9 shrink-0 items-center justify-center rounded-full border"
+                      >
+                        <ArrowRightIcon size={15} color={colors.foreground} />
                       </View>
                     ) : null}
                   </View>
-                  <View className="flex-row items-center gap-1.5">
-                    <CalendarIcon size={13} color={colors.mutedForeground} />
-                    <Text variant="muted">Trip · 26 Dec 2026</Text>
-                  </View>
-                  <View className="flex-row items-center justify-between pt-0.5">
-                    <View className={cn('rounded-full border px-2.5 py-0.5', isDark ? 'border-primary/50 bg-primary/15' : 'bg-secondary')}>
-                      <Text variant="mono" className={isDark ? 'text-primary' : 'text-secondary-foreground'}>
-                        ADMIN
-                      </Text>
+                  <View className="flex-row flex-wrap items-center justify-between gap-2">
+                    <View className="flex-row items-center gap-2">
+                      <StackedMemberAvatars
+                        members={[
+                          { userId: 'dev', displayName: 'Dev Craft' },
+                          { userId: 'sahib', displayName: 'Sahib' },
+                        ]}
+                        totalCount={2}
+                        max={2}
+                        size={24}
+                      />
+                      <Text variant="muted">2 Members</Text>
                     </View>
-                    <View className="rounded-full border border-border bg-secondary/80 px-2.5 py-0.5">
+                    <View
+                      style={
+                        isDark
+                          ? {
+                              borderColor: 'rgba(255, 255, 255, 0.28)',
+                              backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                            }
+                          : undefined
+                      }
+                      className="rounded-full border border-border px-3 py-0.5"
+                    >
                       <Text variant="mono" className="text-foreground">
                         Active
                       </Text>
@@ -269,9 +290,17 @@ function DevPreviewContent() {
               </View>
               <Pressable
                 onPress={() => setScreen('members')}
-                className={cn('min-h-12 flex-row items-center gap-1.5 border px-3.5', isDark ? 'rounded-full border-border bg-card/80' : 'rounded-lg border-input bg-card')}
+                className={cn('min-h-12 flex-row items-center gap-2 border px-3', isDark ? 'rounded-full border-border bg-card/80' : 'rounded-lg border-input bg-card')}
               >
-                <UsersIcon size={16} color={colors.foreground} />
+                <StackedMemberAvatars
+                  members={[
+                    { userId: 'dev', displayName: 'Dev Craft' },
+                    { userId: 'sahib', displayName: 'Sahib' },
+                  ]}
+                  totalCount={2}
+                  max={2}
+                  size={22}
+                />
                 <Text variant="label">Members (2)</Text>
               </Pressable>
             </View>
@@ -289,7 +318,7 @@ function DevPreviewContent() {
                     {isDark && selected ? <AuroraEmeraldPillFill /> : null}
                     <Text
                       variant="label"
-                      style={isDark && selected ? { color: '#032018' } : undefined}
+                      style={isDark && selected ? { color: '#FFFFFF' } : undefined}
                       className={selected ? (isDark ? 'font-bold' : 'text-primary') : 'text-muted-foreground'}
                     >
                       {label}
@@ -421,7 +450,7 @@ function DevPreviewContent() {
                           <View className={cn('h-1.5 w-1.5 rounded-full', f.value === 'paid_by_me' ? 'bg-primary' : 'bg-muted-foreground')} />
                         ) : null}
                         <Text
-                          style={isDark && selected ? { color: '#032018' } : undefined}
+                          style={isDark && selected ? { color: '#FFFFFF' } : undefined}
                           className={cn('text-sm font-semibold', selected ? (isDark ? 'font-bold' : 'text-white') : 'text-foreground')}
                         >
                           {f.label}
@@ -431,12 +460,13 @@ function DevPreviewContent() {
                   })}
                 </ScrollView>
 
-                {SAMPLE_EXPENSES.map((exp, idx) => (
+                {SAMPLE_EXPENSES.map((exp) => (
                   <GlassCard key={exp.id} className="py-3.5">
-                    <View className="flex-row items-start gap-3">
-                      <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/15">
-                        {idx === 0 ? <TentIcon size={22} color={colors.primary} /> : <TrailIcon size={22} color={colors.primary} />}
-                      </View>
+                    <View className="flex-row items-center gap-3">
+                      <MemberAvatar
+                        name={exp.paid_by === 'sahib' ? 'Sahib' : 'Dev Craft'}
+                        size={42}
+                      />
                       <View className="min-w-0 flex-1 gap-0.5">
                         <Text variant="heading">{exp.title}</Text>
                         <Text className="text-[13px] leading-[18px] text-muted-foreground">
@@ -454,10 +484,8 @@ function DevPreviewContent() {
                 ))}
 
                 <GlassCard className="py-3.5">
-                  <View className="flex-row items-start gap-3">
-                    <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-owed/40 bg-owed/15">
-                      <PotIcon size={21} color={colors.owed} />
-                    </View>
+                  <View className="flex-row items-center gap-3">
+                    <MemberAvatar name="Dev Craft" size={42} highlightRing />
                     <View className="min-w-0 flex-1 gap-0.5">
                       <Text variant="label" className="text-primary">Kitty deposit</Text>
                       <Text className="text-[13px] leading-[18px] text-muted-foreground">
@@ -602,18 +630,20 @@ function DevPreviewContent() {
 
               <Pressable
                 style={{
+                  borderWidth: 1,
+                  borderColor: 'rgba(167, 243, 208, 0.68)',
                   shadowColor: '#34D399',
-                  shadowOffset: { width: 0, height: 6 },
-                  shadowOpacity: 0.38,
-                  shadowRadius: 14,
-                  elevation: 7,
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.28,
+                  shadowRadius: 12,
+                  elevation: 5,
                 }}
                 className="min-h-14 flex-row items-center justify-center gap-2 overflow-hidden rounded-full px-5 py-3"
               >
                 <AuroraEmeraldPillFill />
                 <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
-                  <ShareIcon size={18} color={isDark ? '#032018' : '#FFFFFF'} />
-                  <Text style={{ color: isDark ? '#032018' : '#FFFFFF' }} className="text-base font-bold">
+                  <ShareIcon size={18} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF' }} className="text-base font-bold">
                     Share invite (link, code &amp; APK)
                   </Text>
                 </View>
@@ -670,7 +700,7 @@ function DevPreviewContent() {
                             {isDark && selected ? <AuroraEmeraldPillFill /> : null}
                             <Text
                               variant="label"
-                              style={isDark && selected ? { color: '#032018' } : undefined}
+                              style={isDark && selected ? { color: '#FFFFFF' } : undefined}
                               className={selected ? (isDark ? 'font-bold' : 'text-primary-foreground') : 'text-foreground'}
                             >
                               {opt[0].toUpperCase() + opt.slice(1)}
@@ -716,7 +746,7 @@ function DevPreviewContent() {
                           {selected && isDark ? <AuroraEmeraldPillFill /> : null}
                           <Text
                             variant="label"
-                            style={isDark && selected ? { color: '#032018' } : undefined}
+                            style={isDark && selected ? { color: '#FFFFFF' } : undefined}
                             className={selected ? (isDark ? 'font-bold' : 'text-primary') : 'text-foreground'}
                           >
                             {opt[0].toUpperCase() + opt.slice(1)}

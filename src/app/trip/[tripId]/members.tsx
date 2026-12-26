@@ -710,8 +710,8 @@ export default function TripMembersScreen() {
                     >
                       <AuroraEmeraldPillFill />
                       <View style={{ position: 'relative', zIndex: 1 }} className="flex-row items-center gap-2">
-                        <ShareIcon size={18} color="#032018" />
-                        <Text style={{ color: '#032018' }} className="text-base font-bold">
+                        <ShareIcon size={18} color="#FFFFFF" />
+                        <Text style={{ color: '#FFFFFF' }} className="text-base font-bold">
                           Share invite (link, code &amp; APK)
                         </Text>
                       </View>

@@ -20,8 +20,17 @@ const TRIP_COLUMNS =
   'id, name, trip_type, start_date, end_date, created_by, split_style, ended_at, ended_by, created_at, updated_at';
 const INVITE_LINK_COLUMNS = 'trip_id, token, short_code, expires_at, created_by, updated_at';
 
+export interface TripMemberPreview {
+  userId: string;
+  displayName: string;
+  avatarPath: string | null;
+}
+
 export interface MyTripListItem extends TripRow {
   myRole: TripMemberRole;
+  /** Optional so older persisted query caches render cleanly without migration. */
+  memberCount?: number;
+  memberPreviews?: TripMemberPreview[];
 }
 
 export interface PendingInvitationItem {
@@ -118,6 +127,74 @@ export async function fetchMyTrips(userId: string, signal?: AbortSignal): Promis
       ...joined,
       myRole: row.role ?? 'member',
     });
+  }
+
+  // Enrich with batched member counts & up to 3 avatar previews (no N+1, no UPI IDs).
+  // Best-effort: trips still render even if this enrichment call fails or on old caches.
+  const tripIds = items.map((t) => t.id);
+  if (tripIds.length > 0) {
+    try {
+      let membersQ = client
+        .from('trip_members')
+        .select('trip_id, user_id, joined_at')
+        .in('trip_id', tripIds)
+        .order('joined_at', { ascending: true });
+      if (signal) membersQ = membersQ.abortSignal(signal);
+
+      const { data: memberRows } = await membersQ;
+      if (memberRows && memberRows.length > 0) {
+        const previewUserIds = new Set<string>();
+        const byTrip = new Map<string, { count: number; userIds: string[] }>();
+
+        for (const m of memberRows) {
+          let entry = byTrip.get(m.trip_id);
+          if (!entry) {
+            entry = { count: 0, userIds: [] };
+            byTrip.set(m.trip_id, entry);
+          }
+          entry.count += 1;
+          if (entry.userIds.length < 3) {
+            entry.userIds.push(m.user_id);
+            previewUserIds.add(m.user_id);
+          }
+        }
+
+        let profileMap = new Map<string, { display_name: string; avatar_path: string | null }>();
+        if (previewUserIds.size > 0) {
+          let profilesQ = client
+            .from('profiles')
+            .select('id, display_name, avatar_path')
+            .in('id', [...previewUserIds]);
+          if (signal) profilesQ = profilesQ.abortSignal(signal);
+
+          const { data: profileRows } = await profilesQ;
+          if (profileRows) {
+            profileMap = new Map(
+              profileRows.map((p) => [
+                p.id,
+                { display_name: p.display_name, avatar_path: p.avatar_path },
+              ])
+            );
+          }
+        }
+
+        for (const item of items) {
+          const entry = byTrip.get(item.id);
+          if (!entry) continue;
+          item.memberCount = entry.count;
+          item.memberPreviews = entry.userIds.map((uid) => {
+            const p = profileMap.get(uid);
+            return {
+              userId: uid,
+              displayName: p?.display_name ?? 'Member',
+              avatarPath: p?.avatar_path ?? null,
+            };
+          });
+        }
+      }
+    } catch {
+      // Keep trip list intact if enrichment fails or is aborted.
+    }
   }
 
   return items.sort((a, b) =>

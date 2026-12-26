@@ -6,6 +6,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { ArrowLeftIcon, UsersIcon } from '@/components/AlpineIcons';
 import { AlpineBackground, AuroraEmeraldPillFill } from '@/components/GlassComponents';
+import { StackedMemberAvatars } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -142,13 +143,26 @@ export default function TripDetailScreen() {
             android_ripple={Platform.OS === 'android' ? { color: colors.secondary } : undefined}
             style={({ pressed }) => [pressed && { opacity: 0.8 }]}
             className={cn(
-              'min-h-12 flex-row items-center gap-1.5 border px-3.5',
+              'min-h-12 flex-row items-center gap-2 border px-3',
               isDark
                 ? 'rounded-full border-border bg-card/80'
                 : 'rounded-lg border-input bg-card'
             )}
           >
-            <UsersIcon size={16} color={colors.foreground} />
+            {memberCount > 0 ? (
+              <StackedMemberAvatars
+                members={members.map((m) => ({
+                  userId: m.user_id,
+                  displayName: m.display_name,
+                  avatarPath: m.avatar_path,
+                }))}
+                totalCount={memberCount}
+                max={2}
+                size={22}
+              />
+            ) : (
+              <UsersIcon size={16} color={colors.foreground} />
+            )}
             <Text variant="label" className="text-foreground">
               {memberCount > 0 ? `Members (${memberCount})` : 'Members'}
             </Text>
@@ -187,7 +201,7 @@ export default function TripDetailScreen() {
               {isDark && selected ? <AuroraEmeraldPillFill /> : null}
               <Text
                 variant="label"
-                style={isDark && selected ? { color: '#032018' } : undefined}
+                style={isDark && selected ? { color: '#FFFFFF' } : undefined}
                 className={
                   selected
                     ? isDark

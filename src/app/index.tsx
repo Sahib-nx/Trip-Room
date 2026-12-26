@@ -13,6 +13,7 @@ import {
 } from '@/components/AlpineIcons';
 import { AppLogo } from '@/components/AppLogo';
 import { AlpineBackground, GlassCard } from '@/components/GlassComponents';
+import { StackedMemberAvatars } from '@/components/MemberAvatar';
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -158,35 +159,76 @@ export default function TripsHomeScreen() {
 
   function renderTripRow({ item }: { item: MyTripListItem }) {
     const content = (
-      <View className="flex-row items-start gap-3">
+      <View className="flex-row items-center gap-3.5">
         {isDark ? (
           <Image
             source={TRIP_COVER_ALPINE}
-            style={{ width: 68, height: 68, borderRadius: 14 }}
+            style={{ width: 88, height: 88, borderRadius: 16 }}
             contentFit="cover"
             accessible={false}
           />
         ) : null}
-        <View className="min-w-0 flex-1 gap-1.5">
-          <View className="flex-row items-start justify-between gap-2">
-            <Text variant="heading" className="min-w-0 flex-1">
-              {item.name}
-            </Text>
+        <View className="min-w-0 flex-1 gap-2">
+          <View className="flex-row items-center justify-between gap-2">
+            <View className="min-w-0 flex-1 gap-1">
+              <Text variant="heading" className="text-[20px] leading-6">
+                {item.name}
+              </Text>
+              <View className="flex-row flex-wrap items-center gap-1.5">
+                <CalendarIcon size={14} color={colors.mutedForeground} />
+                <Text variant="muted" className="flex-shrink">
+                  {formatTripType(item.trip_type)} · {formatDateRange(item.start_date, item.end_date)}
+                </Text>
+              </View>
+            </View>
             {isDark ? (
-              <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-secondary/80">
-                <ArrowRightIcon size={14} color={colors.foreground} />
+              <View
+                style={{
+                  borderColor: 'rgba(255, 255, 255, 0.28)',
+                  backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                }}
+                className="h-9 w-9 shrink-0 items-center justify-center rounded-full border"
+              >
+                <ArrowRightIcon size={15} color={colors.foreground} />
               </View>
             ) : null}
           </View>
-          <View className="flex-row flex-wrap items-center gap-1.5">
-            <CalendarIcon size={13} color={colors.mutedForeground} />
-            <Text variant="muted" className="flex-shrink">
-              {formatTripType(item.trip_type)} · {formatDateRange(item.start_date, item.end_date)}
-            </Text>
-          </View>
-          <View className="flex-row flex-wrap items-center justify-between gap-1.5 pt-0.5">
-            <View className="flex-row flex-wrap items-center gap-1.5">
-              {item.myRole === 'admin' ? (
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
+            {item.memberCount !== undefined && item.memberCount > 0 ? (
+              <View className="flex-row items-center gap-2">
+                {item.memberPreviews && item.memberPreviews.length > 0 ? (
+                  <StackedMemberAvatars
+                    members={item.memberPreviews}
+                    totalCount={item.memberCount}
+                    max={2}
+                    size={24}
+                  />
+                ) : null}
+                <Text variant="muted">
+                  {item.memberCount} {item.memberCount === 1 ? 'Member' : 'Members'}
+                </Text>
+              </View>
+            ) : (
+              <View className="flex-row flex-wrap items-center gap-1.5">
+                {item.myRole === 'admin' ? (
+                  <View
+                    className={cn(
+                      'rounded-full border px-2.5 py-0.5',
+                      isDark ? 'border-primary/50 bg-primary/15' : 'border-transparent bg-secondary'
+                    )}
+                  >
+                    <Text
+                      variant="mono"
+                      className={isDark ? 'text-primary' : 'text-secondary-foreground'}
+                    >
+                      ADMIN
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            )}
+            <View className="flex-row items-center gap-1.5">
+              {item.memberCount !== undefined && item.memberCount > 0 && item.myRole === 'admin' ? (
                 <View
                   className={cn(
                     'rounded-full border px-2.5 py-0.5',
@@ -201,20 +243,28 @@ export default function TripsHomeScreen() {
                   </Text>
                 </View>
               ) : null}
-            </View>
-            <View
-              className={cn(
-                'rounded-full border px-2.5 py-0.5',
-                item.ended_at
-                  ? 'border-border bg-background/60'
-                  : isDark
-                    ? 'border-border bg-secondary/80'
-                    : 'border-border bg-background'
-              )}
-            >
-              <Text variant="mono" className={item.ended_at ? 'text-muted-foreground' : 'text-foreground'}>
-                {item.ended_at ? 'ENDED' : 'Active'}
-              </Text>
+              <View
+                style={
+                  isDark && !item.ended_at
+                    ? {
+                        borderColor: 'rgba(255, 255, 255, 0.28)',
+                        backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                      }
+                    : undefined
+                }
+                className={cn(
+                  'rounded-full border px-3 py-0.5',
+                  item.ended_at
+                    ? 'border-border bg-background/60'
+                    : isDark
+                      ? ''
+                      : 'border-border bg-background'
+                )}
+              >
+                <Text variant="mono" className={item.ended_at ? 'text-muted-foreground' : 'text-foreground'}>
+                  {item.ended_at ? 'ENDED' : 'Active'}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -286,10 +336,10 @@ export default function TripsHomeScreen() {
           <View className="mb-4 gap-4">
             {/* Top header */}
             <View className="flex-row items-center justify-between gap-3">
-              <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+              <View className="min-w-0 flex-1 flex-row items-center gap-3">
                 {isDark ? (
-                  <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/35 bg-primary/10">
-                    <MountainIcon size={22} color={colors.primary} />
+                  <View className="shrink-0 items-center justify-center">
+                    <MountainIcon size={32} color="#5EEAD4" strokeWidth={2} />
                   </View>
                 ) : (
                   <AppLogo variant="badge" size={38} />
@@ -315,7 +365,18 @@ export default function TripsHomeScreen() {
                 android_ripple={
                   Platform.OS === 'android' ? { color: colors.secondary } : undefined
                 }
-                style={({ pressed }) => [pressed && { opacity: 0.8 }]}
+                style={({ pressed }) => [
+                  isDark && {
+                    borderColor: 'rgba(94, 234, 212, 0.58)',
+                    borderWidth: 1.5,
+                    shadowColor: '#34D399',
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowOpacity: 0.42,
+                    shadowRadius: 10,
+                    elevation: 5,
+                  },
+                  pressed && { opacity: 0.8 },
+                ]}
                 className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary"
               >
                 {avatarUrl ? (

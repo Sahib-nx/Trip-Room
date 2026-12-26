@@ -48,14 +48,14 @@ const AlpineBackdropLayer = memo(function AlpineBackdropLayer() {
       >
         <Defs>
           <LinearGradient id="alpScrim" x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor="#06141A" stopOpacity="0.38" />
-            <Stop offset="45%" stopColor="#06141A" stopOpacity="0.12" />
-            <Stop offset="100%" stopColor="#040C10" stopOpacity="0.62" />
+            <Stop offset="0%" stopColor="#06181E" stopOpacity="0.18" />
+            <Stop offset="45%" stopColor="#06181E" stopOpacity="0.04" />
+            <Stop offset="100%" stopColor="#040C10" stopOpacity="0.42" />
           </LinearGradient>
-          <RadialGradient id="alpAuroraGlow" cx="55%" cy="16%" rx="65%" ry="40%">
-            <Stop offset="0%" stopColor="#2DD4BF" stopOpacity="0.22" />
-            <Stop offset="55%" stopColor="#14B8A6" stopOpacity="0.08" />
-            <Stop offset="100%" stopColor="#06141A" stopOpacity="0" />
+          <RadialGradient id="alpAuroraGlow" cx="56%" cy="22%" rx="68%" ry="42%">
+            <Stop offset="0%" stopColor="#2DD4BF" stopOpacity="0.28" />
+            <Stop offset="55%" stopColor="#14B8A6" stopOpacity="0.12" />
+            <Stop offset="100%" stopColor="#06181E" stopOpacity="0" />
           </RadialGradient>
         </Defs>
         <Rect x="0" y="0" width="100" height="100" fill="url(#alpScrim)" />
@@ -111,23 +111,23 @@ export const GlassSheenFill = memo(function GlassSheenFill({
         ? '#818CF8'
         : '#FFFFFF';
   const topOpacity =
-    variant === 'emerald' ? '0.22' : variant === 'aurora' ? '0.18' : '0.16';
+    variant === 'emerald' ? '0.20' : variant === 'aurora' ? '0.18' : '0.20';
   const midColor =
     variant === 'emerald'
-      ? '#0B382E'
+      ? '#165C4C'
       : variant === 'aurora'
         ? '#312E81'
-        : '#12262C';
+        : '#9AD8CC';
   const midOpacity =
-    variant === 'emerald' ? '0.46' : variant === 'aurora' ? '0.16' : '0.54';
+    variant === 'emerald' ? '0.38' : variant === 'aurora' ? '0.14' : '0.12';
   const bottomColor =
     variant === 'emerald'
-      ? '#08241E'
+      ? '#0A2C26'
       : variant === 'aurora'
-        ? '#0C1822'
-        : '#0C1A20';
+        ? '#101C2C'
+        : '#102C30';
   const bottomOpacity =
-    variant === 'emerald' ? '0.58' : variant === 'aurora' ? '0.46' : '0.68';
+    variant === 'emerald' ? '0.42' : variant === 'aurora' ? '0.38' : '0.38';
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -181,8 +181,8 @@ export const GlassSpecularEdge = memo(function GlassSpecularEdge({
 });
 
 /**
- * Glowing luminous mint-emerald button background + top inner gloss line.
- * Every stop passes >= 7.8:1 (WCAG AAA) contrast against deep obsidian-emerald (#032018) text.
+ * Calm frosted jade-emerald button background with luminous mint rim & top gloss line.
+ * Every stop passes >= 4.84:1 (WCAG AA) contrast against crisp white (#FFFFFF) text.
  */
 export const AuroraEmeraldPillFill = memo(function AuroraEmeraldPillFill() {
   const uid = useId().replace(/:/g, '');
@@ -281,7 +281,7 @@ export interface EmeraldButtonProps extends Omit<PressableProps, 'children'> {
 }
 
 /**
- * Glowing mint-emerald pill primary CTA with razor-sharp obsidian-emerald text (WCAG AAA).
+ * Calm frosted jade-emerald pill primary CTA with crisp white text (WCAG AA verified).
  */
 export function EmeraldButton({
   title,
@@ -301,7 +301,7 @@ export function EmeraldButton({
         disabled={disabled}
         onPress={onPress}
         android_ripple={
-          Platform.OS === 'android' ? { color: 'rgba(3,32,24,0.16)' } : undefined
+          Platform.OS === 'android' ? { color: 'rgba(255,255,255,0.22)' } : undefined
         }
         style={({ pressed }) => [
           styles.emeraldPill,
@@ -414,13 +414,15 @@ const styles = StyleSheet.create({
   emeraldShadowWrap: {
     borderRadius: alpineRadius.pill,
     shadowColor: alpineColors.emeraldShadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.38,
-    shadowRadius: 14,
-    elevation: 7,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 5,
   },
   emeraldPill: {
     borderRadius: alpineRadius.pill,
+    borderWidth: 1,
+    borderColor: alpineColors.emeraldBorder,
     overflow: 'hidden',
   },
   emeraldGlossLine: {
@@ -434,7 +436,7 @@ const styles = StyleSheet.create({
   },
   darkGlassBtn: {
     backgroundColor: alpineColors.glassSurfaceButton,
-    borderColor: alpineColors.glassBorder,
+    borderColor: alpineColors.glassBorderButton,
     borderTopColor: alpineColors.glassBorderTop,
   },
   darkGlassBtnDanger: {

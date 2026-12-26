@@ -428,7 +428,7 @@ export default function ProfileScreen() {
                       {isDark && selected ? <AuroraEmeraldPillFill /> : null}
                       <Text
                         variant="label"
-                        style={isDark && selected ? { color: '#032018' } : undefined}
+                        style={isDark && selected ? { color: '#FFFFFF' } : undefined}
                         className={
                           selected
                             ? isDark

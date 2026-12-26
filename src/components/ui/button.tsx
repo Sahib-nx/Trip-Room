@@ -62,9 +62,9 @@ export interface ButtonProps
 /**
  * Shared Button primitive:
  * - Light mode: crisp Trail Field Ledger rounded buttons.
- * - Dark mode: glowing luminous mint-emerald gradient pill (#5EEAD4 -> #34D399 -> #10B981)
- *   with razor-sharp obsidian-emerald bold text (#032018, WCAG AAA >= 7.8:1),
- *   frosted secondary pills, coral glass danger pills.
+ * - Dark mode: calm frosted jade-emerald gradient pill (#297F6B -> #247D6A -> #1E6E5D)
+ *   with luminous mint rim and crisp white bold text (#FFFFFF, WCAG AA >= 4.84:1),
+ *   milky frosted secondary pills, coral glass danger pills.
  * - Guarantees >=48dp touch target, <100ms feedback, and double-tap blocking when loading/disabled.
  */
 export function Button({
@@ -108,11 +108,8 @@ export function Button({
       android_ripple={
         Platform.OS === 'android'
           ? {
-              color: useDarkEmeraldGradient
-                ? 'rgba(3,32,24,0.16)'
-                : variant === 'outline'
-                  ? colors.secondary
-                  : 'rgba(255,255,255,0.22)',
+              color:
+                variant === 'outline' ? colors.secondary : 'rgba(255,255,255,0.22)',
             }
           : undefined
       }
@@ -158,15 +155,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   emeraldGlow: {
+    borderWidth: 1,
+    borderColor: alpineColors.emeraldBorder,
     shadowColor: alpineColors.emeraldShadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.38,
-    shadowRadius: 14,
-    elevation: 7,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 5,
   },
   darkOutline: {
     backgroundColor: alpineColors.glassSurfaceButton,
-    borderColor: alpineColors.glassBorder,
+    borderColor: alpineColors.glassBorderButton,
     borderTopColor: alpineColors.glassBorderTop,
   },
   darkDanger: {
