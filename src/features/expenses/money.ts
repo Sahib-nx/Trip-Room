@@ -80,13 +80,18 @@ export function paiseToInputString(paise: number): string {
 /**
  * Formats integer paise for display using Indian digit grouping (e.g. ₹1,23,456.78).
  * Works deterministically across all Hermes/Android locales without float rounding.
+ * Pass `trimZeroPaise: true` to hide ".00" for whole rupee amounts (e.g. ₹1,00,000).
  */
-export function formatPaise(paise: number, options: { signed?: boolean } = {}): string {
+export function formatPaise(
+  paise: number,
+  options: { signed?: boolean; trimZeroPaise?: boolean } = {}
+): string {
   const intPaise = Math.trunc(paise);
   const isNegative = intPaise < 0;
   const abs = Math.abs(intPaise);
   const whole = String(Math.floor(abs / 100));
-  const frac = String(abs % 100).padStart(2, '0');
+  const remPaise = abs % 100;
+  const frac = String(remPaise).padStart(2, '0');
 
   let grouped = whole;
   if (whole.length > 3) {
@@ -96,7 +101,8 @@ export function formatPaise(paise: number, options: { signed?: boolean } = {}): 
   }
 
   const sign = isNegative ? '-' : options.signed && intPaise > 0 ? '+' : '';
-  return `${sign}₹${grouped}.${frac}`;
+  const decimalPart = options.trimZeroPaise && remPaise === 0 ? '' : `.${frac}`;
+  return `${sign}₹${grouped}${decimalPart}`;
 }
 
 /**

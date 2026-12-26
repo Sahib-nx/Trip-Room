@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
+import {
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { StatusBanner } from '@/components/StatusBanner';
 import { Button } from '@/components/ui/button';
@@ -81,6 +88,8 @@ export function ExpensesTab({
   onOpenAddExpense,
 }: ExpensesTabProps) {
   const { colors } = useAppTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const useStackedSummary = fontScale >= 1.25 || width < 340;
   const queryClient = useQueryClient();
   const { entries: queueEntries, idMap, enqueue } = useOfflineQueue();
 
@@ -420,27 +429,80 @@ export function ExpensesTab({
         }
         ListHeaderComponent={
           <View className="mb-3 gap-3">
-            {/* Live summary card (Field Ledger tabular numerals — wraps cleanly on 360dp + large font) */}
-            <Card>
+            {/* Compact 3-column summary card; falls back to stacked rows on very large system fonts */}
+            <Card className="p-3">
               <CardContent className="gap-2">
-                <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <Text variant="muted">Trip total</Text>
-                  <Text variant="money">{formatPaise(summary.tripTotalPaise)}</Text>
-                </View>
-                <CardDivider className="my-0" />
-                <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <Text variant="muted">I spent</Text>
-                  <Text variant="money" className="text-primary">
-                    {formatPaise(summary.mySpentPaise)}
-                  </Text>
-                </View>
-                <CardDivider className="my-0" />
-                <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <Text variant="muted">My share</Text>
-                  <Text variant="money" className="text-owed">
-                    {formatPaise(summary.mySharePaise)}
-                  </Text>
-                </View>
+                {useStackedSummary ? (
+                  <>
+                    <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <Text variant="muted">Trip total</Text>
+                      <Text
+                        style={{ fontVariant: ['tabular-nums'] }}
+                        className="text-base leading-6 font-bold text-foreground"
+                      >
+                        {formatPaise(summary.tripTotalPaise, { trimZeroPaise: true })}
+                      </Text>
+                    </View>
+                    <CardDivider className="my-0" />
+                    <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <Text variant="muted">I spent</Text>
+                      <Text
+                        style={{ fontVariant: ['tabular-nums'] }}
+                        className="text-base leading-6 font-bold text-primary"
+                      >
+                        {formatPaise(summary.mySpentPaise, { trimZeroPaise: true })}
+                      </Text>
+                    </View>
+                    <CardDivider className="my-0" />
+                    <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <Text variant="muted">My share</Text>
+                      <Text
+                        style={{ fontVariant: ['tabular-nums'] }}
+                        className="text-base leading-6 font-bold text-owed"
+                      >
+                        {formatPaise(summary.mySharePaise, { trimZeroPaise: true })}
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <View className="flex-row items-stretch">
+                    <View className="flex-1 items-center justify-center gap-0.5 px-1">
+                      <Text className="text-center text-xs leading-4 font-medium text-muted-foreground">
+                        Trip total
+                      </Text>
+                      <Text
+                        style={{ fontVariant: ['tabular-nums'] }}
+                        className="text-center text-[15px] leading-5 font-bold text-foreground"
+                      >
+                        {formatPaise(summary.tripTotalPaise, { trimZeroPaise: true })}
+                      </Text>
+                    </View>
+                    <View className="w-px bg-border" />
+                    <View className="flex-1 items-center justify-center gap-0.5 px-1">
+                      <Text className="text-center text-xs leading-4 font-medium text-muted-foreground">
+                        I spent
+                      </Text>
+                      <Text
+                        style={{ fontVariant: ['tabular-nums'] }}
+                        className="text-center text-[15px] leading-5 font-bold text-primary"
+                      >
+                        {formatPaise(summary.mySpentPaise, { trimZeroPaise: true })}
+                      </Text>
+                    </View>
+                    <View className="w-px bg-border" />
+                    <View className="flex-1 items-center justify-center gap-0.5 px-1">
+                      <Text className="text-center text-xs leading-4 font-medium text-muted-foreground">
+                        My share
+                      </Text>
+                      <Text
+                        style={{ fontVariant: ['tabular-nums'] }}
+                        className="text-center text-[15px] leading-5 font-bold text-owed"
+                      >
+                        {formatPaise(summary.mySharePaise, { trimZeroPaise: true })}
+                      </Text>
+                    </View>
+                  </View>
+                )}
 
                 {summary.kittyContributedPaise > 0 || summary.kittySpentPaise > 0 ? (
                   <>
@@ -454,7 +516,7 @@ export function ExpensesTab({
                           summary.kittyRemainingPaise < 0 ? 'text-destructive' : 'text-primary'
                         }
                       >
-                        {formatPaise(summary.kittyRemainingPaise)}
+                        {formatPaise(summary.kittyRemainingPaise, { trimZeroPaise: true })}
                       </Text>
                     </View>
                   </>

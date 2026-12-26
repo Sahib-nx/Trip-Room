@@ -57,6 +57,10 @@ describe('Phase 4 integer paise parsing & formatting', () => {
     assert.equal(money.formatPaise(12345678), '₹1,23,456.78');
     assert.equal(money.formatPaise(-45050), '-₹450.50');
     assert.equal(money.formatPaise(5000, { signed: true }), '+₹50.00');
+    assert.equal(money.formatPaise(10000000, { trimZeroPaise: true }), '₹1,00,000');
+    assert.equal(money.formatPaise(0, { trimZeroPaise: true }), '₹0');
+    assert.equal(money.formatPaise(10050, { trimZeroPaise: true }), '₹100.50');
+    assert.equal(money.formatPaise(-50000, { trimZeroPaise: true }), '-₹500');
   });
 });
 
